@@ -34,13 +34,26 @@ app.registerExtension({
 
     const MAX_IMAGES = 9; // 与 Python 端 MAX_IMAGES 保持一致
     const IMAGE_PREFIX = "图片"; // 图片输入口名称前缀（图片0 ~ 图片8）
+    // ⚠️ 只认「图片0 ~ 图片8」这种「前缀 + 纯数字」的名字。
+    // 用 startsWith("图片") 会把「图片最长边」「图片细节」两个**控件槽**也算成图片端口，
+    // 导致裁剪循环去删它们的槽位 —— 在部分前端上还会连带把真正的图片端口一起删光。
+    const IMAGE_PORT_RE = /^图片\d+$/;
     const INPUT_SLOT = 1; // LiteGraph.INPUT
 
-    // 所有图片输入口的当前下标（节点 inputs 中可能还含 STRING 转端口，按名称前缀定位）
+    // 控件快照 / 端口裁剪安全性标记（挂在节点实例上，不参与序列化）
+    const WIDGET_SNAPSHOT_KEY = "__ytmmiWidgetSnapshot";
+    const PORT_TRIM_SAFE_KEY = "__ytmmiPortTrimSafe";
+
+    /** 判断某个输入槽是不是「图片N」端口（严格匹配，排除「图片最长边」「图片细节」）。 */
+    const isImagePort = function (slot) {
+      return !!slot && typeof slot.name === "string" && IMAGE_PORT_RE.test(slot.name);
+    };
+
+    // 所有图片输入口的当前下标（节点 inputs 中可能还含 STRING 转端口，按名称定位）
     const imagePortIndices = function (node) {
       const idxs = [];
       for (let i = 0; i < node.inputs.length; i++) {
-        if (node.inputs[i].name?.startsWith(IMAGE_PREFIX)) idxs.push(i);
+        if (isImagePort(node.inputs[i])) idxs.push(i);
       }
       return idxs;
     };
@@ -51,33 +64,128 @@ app.registerExtension({
       let maxLinkedSeq = -1;
       let seq = 0;
       for (let i = 0; i < node.inputs.length; i++) {
-        if (node.inputs[i].name?.startsWith(IMAGE_PREFIX)) {
-          if (node.inputs[i].link != null) maxLinkedSeq = seq;
+        if (isImagePort(node.inputs[i])) {
+          const slot = node.inputs[i];
+          const connected =
+            slot.link != null ||
+            (typeof node.isInputConnected === "function" && node.isInputConnected(i));
+          if (connected) maxLinkedSeq = seq;
           seq++;
         }
       }
       return Math.min(Math.max(1, maxLinkedSeq + 2), MAX_IMAGES);
     };
 
+    /**
+     * 记录节点上「本应有」的控件集合。
+     *
+     * 为什么需要：部分 ComfyUI 前端版本的 `node.removeInput()` 会把与该输入槽
+     * 同序号的控件行一起删掉（控件与输入槽在 litegraph 里共用一套索引），
+     * 表现为「一删图片端口，图片细节 / 图片最长边等控件跟着消失」。
+     * 这里在每次裁剪前后做快照比对，一旦发现控件被连带删除就立刻还原，
+     * 并永久停用该节点的端口裁剪，保证不会越删越少。
+     */
+    const snapshotWidgets = function (node) {
+      const snap = node[WIDGET_SNAPSHOT_KEY] || new Map();
+      for (const w of node.widgets || []) {
+        if (!w || typeof w.name !== "string" || !w.name) continue;
+        if (snap.has(w.name)) continue; // 只记录「首次出现」的定义，不覆盖运行期新值
+        snap.set(w.name, {
+          type: w.type,
+          value: w.value,
+          options: w.options,
+          callback: w.callback,
+          serialize: w.serialize,
+          hidden: w.hidden,
+        });
+      }
+      node[WIDGET_SNAPSHOT_KEY] = snap;
+      return snap;
+    };
+
+    /** 还原被连带删掉的控件行；返回是否发生了还原。 */
+    const restoreMissingWidgets = function (node) {
+      const snap = node[WIDGET_SNAPSHOT_KEY];
+      if (!snap || !Array.isArray(node.widgets)) return false;
+      const present = new Set();
+      for (const w of node.widgets) if (w && w.name) present.add(w.name);
+      let restored = false;
+      for (const [name, info] of snap) {
+        if (present.has(name)) continue;
+        if (typeof node.addWidget !== "function") continue;
+        try {
+          const w = node.addWidget(
+            info.type || "text",
+            name,
+            info.value,
+            info.callback,
+            info.options
+          );
+          if (w) {
+            if (info.serialize === false) w.serialize = false;
+            if (info.hidden !== undefined) w.hidden = info.hidden;
+            if (info.options) w.options = info.options;
+            restored = true;
+          }
+        } catch (err) {
+          // 控件无法重建时保持静默：不能因为还原失败把节点画崩
+        }
+      }
+      return restored;
+    };
+
     // 只增删末尾的图片端口，保证图片口序号与后端参数名（图片0 ~ 图片8）对齐
     const syncInputs = function (node) {
       if (!node.inputs) return;
-      const target = computeVisibleImageCount(node);
-      const idxs = imagePortIndices(node);
-      let imgCount = idxs.length;
 
-      // 删除末尾多余的图片端口（绝不删除有链接的端口，且至少保留 1 个）
+      // 先确认控件齐全（载入旧工作流时可能已经丢过控件），再记录快照
+      snapshotWidgets(node);
+      restoreMissingWidgets(node);
+      snapshotWidgets(node);
+
+      const target = computeVisibleImageCount(node);
+      let imgCount = imagePortIndices(node).length;
+
+      // 收缩：只在确认安全的前提下删末尾端口（绝不删有连线的端口、绝不删控件槽）
       while (imgCount > target) {
+        if (node[PORT_TRIM_SAFE_KEY] === false) break;
         const lastImgIdx = imagePortIndices(node).at(-1);
         if (lastImgIdx == null) break;
         const last = node.inputs[lastImgIdx];
-        if (last.link != null) break;
-        node.removeInput(lastImgIdx);
+        if (!last || last.link != null || last.widget) break;
+        if (typeof node.removeInput !== "function") break;
+
+        const widgetCountBefore = node.widgets ? node.widgets.length : 0;
+        try {
+          node.removeInput(lastImgIdx);
+        } catch (err) {
+          node[PORT_TRIM_SAFE_KEY] = false;
+          break;
+        }
+        const restored = restoreMissingWidgets(node);
+        const widgetLost = node.widgets ? node.widgets.length < widgetCountBefore : false;
+        if (restored || widgetLost) {
+          // 该前端的 removeInput 会连带删控件：永久停用裁剪，宁多显示端口也不能丢参数
+          node[PORT_TRIM_SAFE_KEY] = false;
+          console.warn(
+            "YTmmi.CustomLLM：当前前端的 removeInput() 会连带删除控件行，" +
+              "已停用图片端口裁剪并还原被删控件"
+          );
+          break;
+        }
         imgCount--;
       }
+
       // 追加缺失的图片端口（只加到末尾，名称序号 = 当前图片口数量）
-      while (imgCount < target) {
-        node.addInput(`${IMAGE_PREFIX}${imgCount}`, "IMAGE");
+      // 即使上次裁剪出了问题，这里也会把「图片0」补回来，不会再出现一个图片口都没有
+      imgCount = imagePortIndices(node).length;
+      while (imgCount < target && imgCount < MAX_IMAGES) {
+        try {
+          node.addInput(`${IMAGE_PREFIX}${imgCount}`, "IMAGE");
+          snapshotWidgets(node);
+        } catch (err) {
+          break;
+        }
         imgCount++;
       }
       node.setDirtyCanvas?.(true, true);
@@ -198,6 +306,15 @@ app.registerExtension({
       if (type === INPUT_SLOT) {
         syncInputs(this);
       }
+      return r;
+    };
+
+    // 载入工作流后自愈：旧工作流可能保存过「没有图片端口 / 少了控件」的坏状态，
+    // 官方回填完控件值与端口后再补一次，保证打开即有「图片0」且控件齐全。
+    const originalOnConfigure = nodeType.prototype.onConfigure;
+    nodeType.prototype.onConfigure = function () {
+      const r = originalOnConfigure?.apply(this, arguments);
+      setTimeout(() => syncInputs(this), 0);
       return r;
     };
 
