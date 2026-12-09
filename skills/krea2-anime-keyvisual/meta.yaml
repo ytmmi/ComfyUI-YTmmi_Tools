@@ -1,8 +1,8 @@
 display-name-zh: Krea2 二次元主视觉与分镜
 display-name-en: Krea 2 Anime Key Visual
-version: 1.0.0
+version: 1.1.0
 tag-cn: 提示词 / 二次元 / 主视觉 / 分镜 / Krea2
 tag-en: Prompt / Anime / Key Visual / Storyboard / Krea2
-summary-cn: 写 Krea 2 的二次元主视觉与漫画分镜：三层焦点层级与缩略图测试、预留文字区、画内文字与对话气泡的逐字写法、按行列与阅读方向描述的格位与跨格，以及草图转成品的官方流程与纯文本框等价做法。
-summary-en: Build Krea 2 anime key visuals and manga pages — a three-tier focal hierarchy that survives a thumbnail, a reserved type band, quoted in-panel text and speech bubbles, row/column panel grids with a stated reading direction, and the sketch-to-panel workflow.
+summary-cn: 写 Krea 2 的二次元主视觉与漫画分镜：三层焦点层级与缩略图测试、预留文字区、画内文字 / 对话气泡 / 拟声词必须用英文双引号逐字填写确切内容（禁止空占位）、按行列与阅读方向描述的格位与跨格，以及草图转成品的官方流程与纯文本框等价做法。
+summary-en: Build Krea 2 anime key visuals and manga pages — a three-tier focal hierarchy that survives a thumbnail, a reserved type band, in-panel text / speech bubbles / SFX quoted verbatim with double quotes (no placeholders), row/column panel grids with a stated reading direction, and the sketch-to-panel workflow.
 source: web

@@ -1,7 +1,7 @@
 ---
 name: krea2-editorial-longform
 description: Assemble a Krea 2 editor-manual long-form prompt (roughly 1500–2700 words) the way the 白垩光 / K2 editorial sets do it — one motif block that decides composition, materials, light positions and typography, plus only a few bounded replacement slots (character identity, aspect, wardrobe parts, in-image type). Use when the user wants a poster-grade key visual, a future-luxury editorial scene, or a long Krea 2 prompt with palette percentages and five-layer depth rather than a short caption.
-version: 1.1.0
+version: 1.2.0
 ---
 
 # Krea 2 编辑级长文提示词（Editorial Longform）
@@ -24,6 +24,8 @@ Krea 2 的官方样例是「一段稠密 caption」；但社区跑出了一条�
 4. **不写负面词串**：要排除就把 1–3 条硬约束写成自然语言句子（`no second figure`）。
 5. 用户已写死的母题、角色、画幅、画内文字**原样保留**，只替换四类替换位。
 6. 体量按需求选：终端用户明确要短就降档，**不要**默认输出 2000 词。
+7. **画内文字硬性规范**：画面里出现文字时，用英文双引号 `"..."` 逐字写出确切文本，
+   并保留位置 / 字体 / 材质描述；严禁 `some text` / 空占位。不想要文字时写排除句。
 
 ## 何时使用
 
@@ -104,8 +106,9 @@ Krea 2 的官方样例是「一段稠密 caption」；但社区跑出了一条�
    竖屏要换成向上的结构、紧密取景、角色占比约 40%。
 3. **服装（按部位）**：**只写母题描述到的部位**。母题只说外套领子，就只换上装；
    补一双鞋会把取景拉远，构图跟着变形。
-4. **画内文字**：保留位置 / 字体 / 材质描述，只换文字内容；超过 3 个词就容易画错；
-   完全不要文字时，把整段排版语言改写成「无排印、纯图像」的版面描述，而不是留空。
+4. **画内文字**：保留位置 / 字体 / 材质描述，只换文字内容；**必须用英文双引号逐字写出
+   确切文本**，≤3 个词最稳，严禁空占位；完全不要文字时，把整段排版语言改写成
+   「无排印、纯图像」的版面描述并写明 `no text anywhere`，而不是留空。
 
 ⚠ **母题里的服装如果出现在非服装段**（机位段、材质段、反射段），整篇要统一替换，
 否则模型会同时读到两套衣服。替换要在**全文层**做，不是只改服装段。
@@ -127,6 +130,7 @@ Krea 2 的官方样例是「一段稠密 caption」；但社区跑出了一条�
 - [ ] 角色只占母题需要的位置，没有被服装描写拉远取景；
 - [ ] 全文只有**一套**服装描述（替换后没有残留旧衣服）；
 - [ ] 画内文字逐字加引号，≤3 个词；
+- [ ] 画内文字用英文双引号写出确切内容，无空占位；或明确声明无文字；
 - [ ] 没有 tag 串、`masterpiece` / `best quality` / `score_9` / `8k`、权重语法、
       分辨率 / 步数 / CFG；
 - [ ] 没有开头说明、结尾建议、代码块围栏。

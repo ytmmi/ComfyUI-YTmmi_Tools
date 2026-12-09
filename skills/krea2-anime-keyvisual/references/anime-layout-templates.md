@@ -34,7 +34,8 @@ a small caption box in the lower right reading "三天前".
 
 - 气泡**不压在脸上**，指定「格内左上 / 右上 / 空白处」；
 - 气泡形状说明语气（圆 = 正常，锯齿 = 喊叫，云 = 心之所想，方框 = 旁白）；
-- 文本逐字加引号，保留原语言；
+- 文本**必须用英文双引号 `"..."` 逐字写出确切内容**，保留原语言；
+  严禁 `some text` / 空占位；出现文字元素却没有内容等于信息缺失；
 - 拟声词按画面文字处理，可写「粗体、带速度线」。
 
 ## 四、草图 → 成品检查
@@ -48,8 +49,8 @@ a small caption box in the lower right reading "三天前".
 
 ## 五、出处
 
-- 草图转分镜流程、工作室画风牵引：Krea 官方博客《From sketch to anime panel with Krea 2》
-  与《Studio anime aesthetics with Krea 2》（<https://www.krea.ai/blog>）。
+- 草图转分镜流程：Krea 官方博客《From sketch to anime panel with Krea 2》
+  （<https://www.krea.ai/blog>）；画风只用视觉属性，不举工作室 / 画师例子。
 - 文字与版式规则（加引号、留白、行列写法）：Krea 官方 `docs/prompting.md` / `docs/expansion.txt`，
   以及本仓库 `h3-image-prompt-writing` 的同类规则（行列、无文字声明）。
 - 本文件为方法论整理，不含第三方原文或示例图。

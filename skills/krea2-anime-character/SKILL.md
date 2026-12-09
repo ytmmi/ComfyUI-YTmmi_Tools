@@ -1,7 +1,7 @@
 ---
 name: krea2-anime-character
 description: Keep one anime character consistent across a set of Krea 2 images and build multi-view, multi-expression or outfit-variant sheets. Defines a reusable identity block (silhouette, hair grouping, eye design, signature garment layers, one distinguishing mark), fixes the invariants versus what may vary per shot, and writes sheet layouts such as front/side/back or expression grids in Krea 2's natural-language caption. Use when the user needs the same 二次元 character in several images, a character sheet, a turnaround, an expression board, or complains that the face or outfit keeps changing between generations.
-version: 1.1.0
+version: 1.2.0
 ---
 
 # Krea 2 二次元角色一致性（Anime Character Consistency）
@@ -26,6 +26,9 @@ Krea 2 没有角色 ID 机制：同一角色的「同一个人」感，完全靠
 3. 每张图的描述里**身份块必须原样重现**（可以追加，不可以改写措辞）；
 4. **不写**参数、不写 LoRA 权重、不写 `masterpiece` / `score_9`；
 5. 用户给的设定（发色、瞳色、痣、饰品）**一字不改**。
+6. **画内文字硬性规范**：设定表默认无文字（结尾写 `no text or labels anywhere`）；
+   若用户明确要求图里出现文字（角色名 / 标注 / 台词气泡），**必须用英文双引号 `"..."`
+   逐字写出确切文本**并给位置，严禁 `some text` / 空占位。
 
 ## 一、身份块：五段式
 

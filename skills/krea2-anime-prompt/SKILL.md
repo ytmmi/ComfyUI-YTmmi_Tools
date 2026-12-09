@@ -1,7 +1,7 @@
 ---
 name: krea2-anime-prompt
-description: Write Krea 2 anime, manga and illustration prompts in the model's own natural-language caption dialect — one dominant art direction instead of stacked studio names, reconstructed scenes instead of proper nouns, story-beat poses with visible consequences, and identity anchors that survive the framing. Use for 二次元 / 动漫 / 插画 / IP 同人 / 漫画分镜 / 角色海报 requests on Krea 2, and when the user names a character or a painterly style rather than describing a scene.
-version: 1.3.0
+description: Write Krea 2 anime, manga and illustration prompts in the model's own natural-language caption dialect — one dominant art direction written as visual attributes (never studio or artist names), reconstructed scenes instead of proper nouns, story-beat poses with visible consequences, identity anchors that survive the framing, and in-image text quoted verbatim with double quotes. Use for 二次元 / 动漫 / 插画 / IP 同人 / 漫画分镜 / 角色海报 requests on Krea 2, and when the user names a character or a painterly style rather than describing a scene.
+version: 1.4.0
 ---
 
 # Krea 2 二次元提示词（Krea2 Anime Prompt）
@@ -15,7 +15,7 @@ Krea 2 画二次元**不是** Anima / SDXL：它读的是自然语言 caption，
 | 用户要的 | 走哪个 |
 | --- | --- |
 | Krea 2 + 二次元 / 动漫 / 插画 / 同人 | **本 skill** |
-| **画风发漂 / 要锁死某个工作室或时代的画风** | `krea2-anime-style` |
+| **画风发漂 / 要把一个画风方向锁成视觉属性** | `krea2-anime-style` |
 | **同一角色多图一致 / 三视图 / 表情表** | `krea2-anime-character` |
 | **主视觉 / 海报 / 漫画分镜 / 草图转成品** | `krea2-anime-keyvisual` |
 | Krea 2 + 真人写实 / 商业摄影 / 产品 | `krea2-prompt-writing` |
@@ -27,10 +27,12 @@ Krea 2 画二次元**不是** Anima / SDXL：它读的是自然语言 caption，
 本 skill 负责"像不像这个角色 / 这个画风"，美学 skill 负责"这张图好不好看、脏不脏、塑料不塑料"。
 叠加时**画风锚句只有一个**（来自本 skill），美学只加光 / 材质 / 色盘 / 质感，不要再加第二个画派。
 
-**Krea 2 被训练得最扎实的五个画风牵引**（官方 Krea 2 博客点名）：
-**Studio Ghibli、新海诚 / CoMix Wave、京都动画、Madhouse、90 年代 Sunrise**。
-用户点名其中之一时，模型确实能往那儿靠——但**仍然要写视觉指纹**（媒介 / 线条 / 上色 / 光 / 色盘），
-只写名字等于把控制权交回给随机性。五个分流的指纹表见 `krea2-anime-style` 第二节。
+**画风只用视觉属性写，不举工作室 / 画师 / 作品例子**：官方博客为说明模型能力点名过一些流派，
+但那不是提示词写法推荐。本 skill 刻意**不列出任何具体流派名单或指纹表**——把名字写进正文
+会把风格描述拽向某个具体画派，反而偏移。正确做法是把画风方向拆成
+**媒介 / 线条 / 上色 / 高光 / 色盘 / 时代**（见 `krea2-anime-prompt/references/krea2-anime-vocabulary.md`
+第一节词槽），只写属性，不写名字。用户明确点名了某工作室 / 画师 / 作品时，名字只作来源标识，
+**必须同时**翻译成属性写进锚句。
 
 **Krea 2 里写画师**：不要写 `@artist`、不要写 `by (artist:1.2)`，也不要只写一个名字指望模型认识。
 把画风**翻译成视觉属性**：媒介（赛璐珞 / 厚涂 / 水墨 / 版画）、线条（粗细、是否闭合）、
@@ -45,7 +47,11 @@ Krea 2 画二次元**不是** Anima / SDXL：它读的是自然语言 caption，
 3. **不写** `masterpiece` / `best quality` / `score_9` / `8k` / `very aesthetic`、
    不写权重语法、不写分辨率 / 步数 / CFG / 采样器 / LoRA 强度。
 4. **不写负面词串**；要排除（例如「不要第二个人」）就用一句自然语言写进收束。
-5. **画内文字**逐字加引号，并给位置与材质。
+5. **画内文字硬性规范**：画面里出现的任何文字（招牌 / 标签 / 标题 / 气泡 / 字幕 / 涂鸦），
+   **必须用英文双引号 `"..."` 把确切文字逐字包住**，并写明位置、层级、字体气质与材质；
+   1–3 个词最稳。**严禁**写 `some text` / `a sign with writing` / `gibberish` 这类空占位——
+   画内文字不填内容就等于没提供这条信息。画面里不出现文字时，写一句明确的排除：
+   `No text, lettering or speech bubbles appear anywhere in the frame.`
 6. 用户点名了角色 / 作品 / 画师 / 画幅 / 服装 / 动作时**原样保留**，只在空缺处补全。
 
 ## 四条硬规则
@@ -59,8 +65,10 @@ Krea 2 画二次元**不是** Anima / SDXL：它读的是自然语言 caption，
 - 上色（flat cel shading with hard shadow edges / granular stippled gradients）；
 - 媒介与时代（1990s cel animation / 1970s gekiga ink / modern digital painting）。
 
-**禁止**同时挂三个画派（`Ghibli × cyberpunk × ukiyo-e`）——那只会得到一张谁都不像的图。
-用户明确要混合时，用「一个主锚 + 一个有界限的偏移」，并在正文里写明偏移加在哪一层。
+**禁止**同时挂三个画派 / 三套媒介属性——那只会得到一张谁都不像的图；
+也**禁止**用「某工作室 × 某工作室」这类名字组合来表述混合。
+用户明确要混合时，用「一个主锚 + 一个有界限的偏移」（全部用属性写），
+并在正文里写明偏移加在哪一层（通常只动色盘或光，不动媒介）。
 
 ### ② 场景必须被重构，不能被命名
 
@@ -117,12 +125,13 @@ Krea 2 画二次元**不是** Anima / SDXL：它读的是自然语言 caption，
 ## 自检清单
 
 - [ ] 只有一个主画风锚句，且写的是**视觉属性**而不是画师名字；
+- [ ] 正文里没有工作室 / 画师 / 作品名当风格锚；
 - [ ] 场景由具体物件与空间关系构成，没有靠专有名词；
 - [ ] 动作有发力方向与**至少一个可见后果**；
 - [ ] 多角色时每人有位置 + 特征 + 动作 + 反应；
 - [ ] 身份特征在**当前景别**可见；
 - [ ] 没有 tag 串、`@artist`、`score_9`、权重语法、参数数值；
-- [ ] 画内文字逐字加引号；
+- [ ] 画内文字用英文双引号逐字写出确切文本，或明确声明无文字；
 - [ ] 没有标题行、代码块、开头说明与结尾建议。
 
 ## 示例

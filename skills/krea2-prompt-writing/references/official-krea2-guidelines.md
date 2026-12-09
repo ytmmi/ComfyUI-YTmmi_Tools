@@ -16,7 +16,9 @@
    high quality images with minimal prompt engineering.`
    —— **长而详细的提示词效果最好**；短提示也能出图，但详细提示是拿满质量的主要手段。
 4. `For text rendering, we recommend putting quotes around the words to be rendered.`
-   —— **要渲染的文字必须加引号**，例如 `a sign reading "OPEN 24H"`。
+   —— **要渲染的文字必须加引号**，落地时统一用**英文双引号 `"..."`**，例如
+   `a sign reading "OPEN 24H"`。只要画面里出现文字元素，就必须逐字写出确切内容，
+   严禁 `some text` / `a sign with writing` 这类空占位；不想要文字就写明排除。
 5. `If you wish to use LLM assistance for generating longer prompts, check out
    expansion.txt and use it as a system prompt.`
    —— 官方自带的扩写 system prompt 就是 `expansion.txt`（见下）。
@@ -87,7 +89,7 @@ Follow these rules strictly:
 | 1 忠实优先 | 不新增用户没暗示的元素；扩写 ≠ 加戏 |
 | 2 可解析结构 | 主体与自己的属性、动作放一起；姿态与空间用「落地」措辞 |
 | 3 风格规划留在内部 | 风格 / 媒介 / 取景 / 光位内部比较 2–3 个方案选一个，输出里不出现 planning |
-| 4 文字加引号 | 确切文本逐字给出并加引号 |
+| 4 文字加引号 | 确切文本逐字给出并用英文双引号包住；禁止空占位，无文字要写明排除 |
 | 5 避免过度指定 | 不臆造高具体度服装、色号、材质 |
 | 6 一段散文 | 单段连贯，无 bullet / JSON / markdown |
 | 7 尊重已有细节 | 已经详细的提示词只轻抛光 |

@@ -1,27 +1,32 @@
 ---
 name: krea2-anime-style
-description: Lock and elevate the art direction of Krea 2 anime images — pick one studio or painterly lineage as the dominant pull, translate it into medium, linework, shading, highlight and palette decisions, and keep the look from drifting between generations. Use when a Krea 2 anime render looks generic or off-model, when the user names a studio or an era (Ghibli, Shinkai, KyoAni, Madhouse, 90s Sunrise, retro OVA), or when a style LoRA is loaded and its trigger words plus the surrounding prompt must agree instead of fighting.
-version: 1.1.0
+description: Lock and elevate the art direction of Krea 2 anime images — pick one visual direction and translate it into medium, linework, shading, highlight and palette decisions, then keep the look from drifting between generations. Use when a Krea 2 anime render looks generic or off-model, when the user asks to lock a look or a period (a 1990s OVA, cel animation, ink illustration), or when a style LoRA is loaded and its trigger words plus the surrounding prompt must agree instead of fighting. Do not anchor the style on the name of a studio, director, painter or franchise.
+version: 1.2.0
 ---
 
 # Krea 2 二次元画风锁定（Anime Style Lock）
 
 Krea 2 画二次元最容易出的问题不是「不会画」，而是**画风发漂**：同一提示词两次出图，
-一次像京阿尼一次像通用 AI 插画；或者堆了三个工作室名字，得到一张谁都不像的图。
-本 skill 只干一件事：**把画风钉死，并且钉得住**。
+一次偏厚涂一次偏平涂；或者堆了几个画派名字，得到一张谁都不像的图。
+本 skill 只干一件事：**把画风钉死，并且钉得住——用视觉属性，不用名字。**
 
-## 官方给的「画风牵引」事实
+## 为什么不用工作室 / 画师名当风格锚
 
-Krea 官方在《Studio anime aesthetics with Krea 2》里点名：
+联网核对的官方与社区写作规则给出同一条结论：
 
-> "The strongest pulls are Studio Ghibli, Makoto Shinkai / CoMix Wave, Kyoto Animation,
-> Madhouse, and 1990s Sunrise."
+- Krea 官方 `docs/prompting.md` 与社区提示词指南都强调：**每张图只选一种风格、一种媒介**；
+  混用多种风格会让每一种都变模糊。
+- 官方 `docs/expansion.txt` 的 **Style Planning Stays Internal** 与 **Faithfulness First**：
+  媒介 / 风格 / 取景 / 光位是内部决定，交付物里只写选好的结论，不写候选、不写名字清单。
+- 官方博客《Studio anime aesthetics with Krea 2》为说明模型能力点名过若干工作室，
+  但那是**能力说明**，不是「写进提示词的推荐词」。把这些名字当作例子放进 skill 正文，
+  模型会把它们抄进 caption，风格描述会被拽向某一个具体画派，反而偏移。
+- 本仓库因此**不在 skill 正文里举任何具体工作室 / 导演 / 画师 / 作品的例子**；
+  只教一种可迁移的动作：把风格方向拆成视觉属性，再用属性写锚句。
 
-落地三条：
-
-1. **这五个是被训练得最扎实的画风**——用户点名它们时，模型确实能往那儿靠；
-2. **点名工作室只是起点**，官方示例也都是「工作室 + 媒介 + 光 + 场景」一起写，不是只写名字；
-3. **同时挂两个以上工作室会互相稀释**——要混合时必须指定主次与偏移层（见第四节）。
+**本 skill 的口径**：任何画风方向——不管用户说的是年代、媒介、画种还是某位作者——
+都必须先**翻译成视觉属性**再落到锚句里：**媒介 / 线条 / 上色 / 高光 / 色盘 / 时代**。
+名字最多作为用户明确点名时的来源标识出现，且**不能单独承担风格锚**。
 
 ## 与兄弟 skills 的分工
 
@@ -39,25 +44,34 @@ Krea 官方在《Studio anime aesthetics with Krea 2》里点名：
 ## 输出契约
 
 1. **只输出 caption 正文**（英文），不要解释、不要标题、不要代码块围栏、不要结尾建议。
-2. 正文里必须有**一句画风锚句**，由**至少四个维度**构成（见第二节）。
+2. 正文里必须有**一句画风锚句**，由**至少四个视觉属性维度**构成（见第一节）。
 3. **不写** `masterpiece` / `best quality` / `score_9` / `8k` / `very aesthetic`、
    不写权重语法、不写分辨率 / 步数 / CFG / LoRA 权重。
-4. 用了 LoRA 时：**触发词照抄原样**（不改写、不翻译、不加引号以外的修饰），
+4. **画内文字必须用英文双引号 `"..."` 逐字包住，并写出确切文本**；
+   只要画面里出现文字（招牌 / 标签 / 标题 / 气泡 / 字幕 / 涂鸦），
+   就必须给出里面的字，不许写 `some text` / `a sign with writing` 这类空占位。
+   不想要文字时写明确的排除句。
+5. 用了 LoRA 时：**触发词照抄原样**（不改写、不翻译、不加引号以外的修饰），
    放在正文**末尾**作为独立短语，并让正文描述与触发词指向同一种画风。
-5. 用户点名的画风 / 时代 / 工作室**原样保留**，只在空缺处补决策。
+6. 用户点名的画风 / 年代 / 媒介**原样保留**；若点名了具体工作室 / 画师 / 作品，
+   名字只作来源标识，**必须同时**翻译成视觉属性写进锚句，不能只靠名字。
 
-## 一、画风锚句：四维锁定
+## 一、画风锚句：四维以上锁定
 
-一句能钉住的锚句至少包含四维，缺一维就会漂：
+一句能钉住的锚句至少包含四维（媒介 / 线条 / 上色 / 高光或色盘），缺一维就会漂；
+再加一句时代或工艺（`1990s OVA` / `shot on film and transferred` / `screen-printed`）会更稳。
+可选值词槽见 `krea2-anime-prompt/references/krea2-anime-vocabulary.md` 第一节，按需各取一个：
 
-| 维度 | 要写到的细节 | 例 |
+| 维度 | 要写到的细节 | 写法示例（属性槽，不是要照抄的风格模板） |
 | --- | --- | --- |
 | 媒介 | 赛璐珞 / 厚涂 / 水彩 / 版画 / 数字插画 | `a cel animation still` |
 | 线条 | 粗细、是否闭合、有没有断线 | `clean closed outlines with uniform weight` |
 | 上色 / 阴影 | 平涂还是渐变、阴影边缘硬还是软 | `flat cel shading with hard shadow edges` |
 | 高光 / 色盘 | 高光在哪儿、主色与强调色 | `glossy hair highlights against a muted teal palette` |
 
-**再加一句时代或工艺**（`1990s OVA` / `shot on film and transferred` / `screen-printed`）会更稳。
+**组合步骤**：① 定一个主媒介 → ② 配一组线条 → ③ 定上色与阴影软硬 →
+④ 给 2–4 个颜色和一个强调色 → ⑤ 需要时补时代 / 工艺。
+五个槽各自只能选**一个**，选完就不要再往里塞第二个方向。
 
 反面写法（必漂）：
 
@@ -73,25 +87,25 @@ edges, glossy specular highlights on the hair, and a muted teal-and-rust palette
 saturated red accent.
 ```
 
-## 二、五个「强牵引」各自怎么写
+## 二、把任何画风方向翻译成属性
 
-下面每条给出**可核对的视觉指纹**——不是让你写名字，是让你写名字背后的东西。
-（名字可以出现，但**必须伴随指纹**。）
+用户说出的画风词（年代 / 媒介 / 画种 / 作者 / 作品）都不是可直接落笔的锚句，
+先按下面五步拆，再写进正文；**拆完的句子里不再需要出现那个名字**：
 
-| 画风 | 视觉指纹（写进句子里的东西） |
-| --- | --- |
-| **Studio Ghibli** | 水彩底 + 赛璐珞上色的混合、大片通透的积云、食物与器物的高细节、柔和的环境光、草地与风的连续性 |
-| **新海诚 / CoMix Wave** | 高饱和天空渐变、镜头光斑与逆光、极细的城市线条、云层结构清晰、光在玻璃与水面上的散射 |
-| **京都动画** | 干净的闭合线条、极轻的阴影、发丝分组清晰、眼睛高光规整、日常场景的道具密度高 |
-| **Madhouse** | 硬朗的阴影分割、粗而果断的墨线、动作帧的透视夸张、暗部大面积压深、脸部结构偏写实 |
-| **90 年代 Sunrise** | 机械与机甲的板件感、逆光轮廓、颗粒胶片质感、饱和平涂 + 金属高光、片头式构图 |
+1. **媒介**：手绘赛璐珞 / 数字平涂 / 水墨 / 网点印刷 / 厚涂；
+2. **线条**：闭合还是开放、均匀还是抖动、有没有描边；
+3. **上色**：平涂还是渐变、阴影是硬边还是柔化、有没有网点；
+4. **色盘与高光**：主色、暗部色、一个强调色，高光是镜面还是哑光；
+5. **时代与工艺**：年代感、纸张 / 胶片 / 印刷 / 扫描的痕迹。
 
-**用户点名其它工作室 / 画师时**：按同一张表**现场拆四维**，不要只写名字。
-拆不出来就退一步写「媒介 + 线条 + 上色 + 色盘 + 时代」，仍然比只写名字可靠。
+任意一步拆不出来，就写「媒介 + 线条 + 上色 + 色盘 + 时代」五项兜底——
+仍然比挂一个名字可靠。**不要在本 skill 里寻找「某某画风指纹表」**：本 skill 刻意不提供
+任何按名字分类的指纹表，因为那类表格会把风格描述锁死到具体工作室。
 
 ## 三、防漂移：四道锁
 
-1. **一句锚句**：画风只在开头出现一次；正文中间不再重复「anime style」这类词。
+1. **一句锚句**：画风只在开头出现一次；正文中间不再重复「anime style」这类词，
+   也不再补第二个画派名。
 2. **工艺词**：给一个工艺锚点（`cel animation` / `gouache` / `screen-toned`），
    它比形容词更难被模型忽略。
 3. **色盘数字化**：给 2–4 个颜色，其中一个做强调色——色盘一固定，画风就很难跑。
@@ -99,18 +113,18 @@ saturated red accent.
    抵消模型中途换风格。
 
 二次出图风格不一致时，按这个顺序排查：锚句是否只有一个 → 工艺词是否给了 →
-色盘是否固定 → 收束句是否在。
+色盘是否固定 → 收束句是否在 → 正文是否混进了画派 / 工作室名字。
 
 ## 四、混合画风的正确姿势
 
-用户要「Ghibli × 赛博」这类混合时：
+用户要「赛璐珞 × 某个反差方向」时，用**一个主锚 + 一个有界限的偏移**：
 
 ```text
-主锚：<一个工作室 / 一种媒介>
-偏移：<只偏移一到两层，并写明是哪层>
+主锚：一个媒介 / 一种视觉方向（用属性写）
+偏移：只偏移一到两层，并写明是哪层（通常是色盘或光，不是媒介）
 ```
 
-写法示例（结构可抄，内容不可抄）：
+写法示例（结构可抄，内容不可抄；全部是属性，不含任何工作室名）：
 
 ```text
 The base is 1990s OVA cel animation — clean closed outlines and flat cel shading — but the
@@ -118,7 +132,8 @@ palette is pushed into neon magenta and cyan and the lighting is wet-street refl
 which is the only cyberpunk element in the frame.
 ```
 
-**禁止**：`Ghibli × Shinkai × ukiyo-e` 三锚并挂（必然互相稀释）。
+**禁止**：把三个媒介 / 三个画派并挂（必然互相稀释）；
+也禁止用「某工作室 × 某工作室」的方式表述混合。
 
 ## 五、整场从句速查（社区实测最有效的一条）
 
@@ -130,7 +145,7 @@ which is the only cyberpunk element in the frame.
 | 命名式（弱） | `a chibi scene` | 像画面里摆了个 Q 版玩偶 |
 | 整场式（强） | `the whole scene drawn chibi: super-deformed proportions, huge head, tiny body, flat cel colour` | 整张按 Q 版重画 |
 
-可直接改词使用的整场从句（约 100 字符，纯英文）：
+可直接改词使用的整场从句（约 100 字符，纯英文，纯属性，无名字）：
 
 ```text
 The whole scene drawn as black-and-white manga: ink linework, screentone shading, no colour anywhere.
@@ -166,11 +181,13 @@ Krea 2 的官方风格 LoRA 用**触发词**驱动，例：`Purple retro anime s
 | 症状 | 根因 | 修法 |
 | --- | --- | --- |
 | 两次出图风格不一样 | 锚句太长 / 分散 / 没有工艺词 | 压成一句、补工艺词、加收束句 |
-| 像「通用 AI 插画」 | 只有 `anime style` 这类空词 | 换四维锚句，点名一个强牵引流派 |
-| 三个工作室混成四不像 | 多锚并挂 | 只留一个主锚，偏移只动一到两层 |
+| 像「通用 AI 插画」 | 只有 `anime style` 这类空词 | 换四维锚句，点名一个明确的视觉方向 |
+| 多个画风混成四不像 | 多锚并挂 / 写了几个工作室名 | 只留一个主锚，偏移只动一到两层 |
+| 风格被拽偏到某个具体流派 | 正文里出现了工作室 / 画师 / 作品名当风格锚 | 删掉名字，改写成媒介 / 线条 / 上色 / 色盘 / 时代 |
 | 脸崩 / 线条糊 | 线条维度没写 | 补 `clean closed outlines` / 线宽一致性 |
 | 上了 LoRA 但没效果 | 触发词被改写或位置太靠前 | 原样照抄、放到末尾 |
 | 上了 LoRA 反而怪 | 正文画风与触发词冲突 | 让正文描述与触发词同向 |
+| 画内文字乱码 / 漏字 | 没给确切文本，或用了中文引号 | 用英文双引号逐字写出确切文本，1–3 词 |
 | 上色发灰 | 阴影边缘没定软硬 | 明写 `hard shadow edges` 或 `soft airbrushed transitions` |
 
 ## 八、自检清单
@@ -180,24 +197,27 @@ Krea 2 的官方风格 LoRA 用**触发词**驱动，例：`Purple retro anime s
 - [ ] 色盘 2–4 色且有一个强调色；
 - [ ] 收束句确认整张保持同一画风；
 - [ ] 混合画风时只有一个主锚 + 明确写在哪一层偏移；
+- [ ] **正文里没有工作室 / 导演 / 画师 / 作品名当风格锚**（用户点名时已翻译成属性）；
+- [ ] 画内文字用英文双引号逐字写出确切文本，或用排除句明确无文字；
 - [ ] LoRA 触发词原样、放末尾、与正文同向（无 LoRA 则完全不提触发词）；
 - [ ] 没有 `masterpiece` / `score_9` / `8k` / 权重语法 / 参数数值；
 - [ ] 没有标题行、代码块围栏、解释与结尾建议。
 
 ## 示例
 
-**输入**：「Krea 2 画一张京都动画风格的放学后教室，一个女生靠在窗边」
+**输入**：「Krea 2 画一张放学后教室，一个女生靠在窗边，桌上有个写着 TEA 的罐子，画风干净、轻阴影、发丝分明」
 
 ```text
-A Kyoto Animation-style illustration: clean closed linework with uniform weight, very light
+A clean cel-shaded anime illustration: closed linework with uniform weight, very light
 shading that only deepens at contact points, hair grouped into clearly separated strands with
 neat specular highlights in the eyes, and a soft warm palette of cream walls, pale wood and one
 cobalt sky seen through the window. A girl in a navy sailor uniform leans against the window
 frame with one elbow on the sill, her sleeve creasing where it folds against the metal; late
 afternoon light comes through the glass from behind her and lays a long soft rectangle across
-the floor and the desk beside her, where a half-open notebook and a cold can of tea sit.
-The classroom behind holds rows of desks receding in clean perspective, chalk dust drifting in
-the light. The whole frame keeps one flat, evenly lit cel look with no painterly texture.
+the floor and the desk beside her, where a half-open notebook and a cold can of tea with a small
+printed label reading "TEA" sit. The classroom behind holds rows of desks receding in clean
+perspective, chalk dust drifting in the light. The whole frame keeps one flat, evenly lit cel
+look with no painterly texture.
 ```
 
 ## 参考
@@ -209,5 +229,6 @@ the light. The whole frame keeps one flat, evenly lit cel look with no painterly
 
 - 不执行脚本、不生成图片、不调 API。
 - 不写 LoRA 权重、步数、CFG、分辨率（由工作流决定）。
-- 画风点名只作风格描述，不代表任何授权或关联；模仿具体作品的角色与画面需自行处理版权。
-- 不复制任何工作室的具体画面构图，只描述可观察的视觉指纹。
+- 不提供任何按工作室 / 画师 / 作品分类的画风指纹表；风格只用视觉属性描述。
+- 不复制任何具体作品的画面构图，只描述可观察的视觉指纹。
+- 画风描述只作视觉取向，不代表任何授权或关联；模仿具体作品需自行处理版权。

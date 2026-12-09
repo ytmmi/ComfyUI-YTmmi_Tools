@@ -987,10 +987,10 @@ def mode_family_hint(mode: str = MODE_AUTO) -> str:
             "「母题整块 + 有限替换位」（身份 / 画幅 / 服装部位 / 画内文字四类），"
             "1500–2700 词、25 段骨架、色盘百分比、五层景深。"
             "**二次元 / 动漫 / 插画需求再细分四支**：写完整 caption 用 `krea2-anime-prompt`；"
-            "**画风发漂、要锁死某个工作室或时代**（官方点名被训练得最扎实的五个牵引是 "
-            "Ghibli / 新海诚 CoMix Wave / 京都动画 / Madhouse / 90 年代 Sunrise）读 "
-            "`krea2-anime-style`——四维锚句、五个流派的视觉指纹、防漂移四道锁、"
-            "混合画风的主锚+偏移写法、风格 LoRA 触发词的正确摆法；"
+            "**画风发漂、要把一个画风方向锁成视觉属性**读 `krea2-anime-style`——"
+            "只用视觉属性（媒介 / 线条 / 上色 / 高光 / 色盘 / 时代）做四维以上锚句，"
+            "不举任何工作室 / 画师 / 作品例子，防漂移四道锁、混合画风的主锚+偏移写法、"
+            "风格 LoRA 触发词的正确摆法；"
             "**同一角色多图一致 / 三视图 / 表情表**读 `krea2-anime-character`——"
             "五段式身份块（轮廓 / 发型 / 眼与标记 / 服装层次 / 识别物）与不变量 vs 可变量；"
             "**主视觉 / 海报 / 漫画分镜 / 草图转成品**读 `krea2-anime-keyvisual`——"
@@ -1009,7 +1009,7 @@ def mode_family_hint(mode: str = MODE_AUTO) -> str:
             "② **忠实优先**：不新增用户没暗示的物体、角色或道具，用户已写死的媒介"
             "（photo / illustration / 3D render）必须保留；"
             "③ **风格与画师要翻译成视觉属性**（媒介 / 线条 / 上色 / 色盘 / 时代），"
-            "只写名字等于没写。"
+            "只写名字等于没写；**画内文字必须用英文双引号逐字写出确切文本，禁止空占位**。"
             "写 Krea 2 提示词前如需官方原文规则，先读 "
             "`krea2-prompt-writing/references/official-krea2-guidelines.md`；"
             "涉及构图 / 配色时叠加 image-* 通用 skills 即可，不要用 Anima 的 tag 语法。"
@@ -1536,12 +1536,6 @@ class SkillsManagerNode:
         "二次元画风",
         "anime style lock",
         "画风锁定",
-        "吉卜力",
-        "ghibli",
-        "新海诚",
-        "京都动画",
-        "kyoto animation",
-        "madhouse",
         "角色一致性",
         "character sheet",
         "三视图",

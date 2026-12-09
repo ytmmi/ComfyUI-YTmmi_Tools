@@ -1,7 +1,7 @@
 ---
 name: krea2-aesthetic-direction
-description: Decide and write the aesthetic layer of a Krea 2 prompt — one dominant art direction instead of stacked adjectives, a lighting setup with a named source, material and surface behaviour, a counted palette with deliberate relationships, and grain/lens/texture that removes the generic AI look. Also maps Krea 2's own controls (Creativity Raw/Low/Medium/High, Intensity/Complexity/Movement sliders, up to 4 style references, moodboards) into equivalent prompt wording for workflows that expose only a text box. Use when Krea 2 output looks flat, plastic, over-polished, symmetrically perfect or "AI-generated", or when the user asks for a mood such as editorial, filmic, quiet luxury, analog, brutalist, pastel, neon or painterly.
-version: 1.0.0
+description: Decide and write the aesthetic layer of a Krea 2 prompt — one dominant art direction written as visual attributes (never studio or artist names), a lighting setup with a named source, material and surface behaviour, a counted palette with deliberate relationships, and grain/lens/texture that removes the generic AI look. Also maps Krea 2's own controls (Creativity Raw/Low/Medium/High, Intensity/Complexity/Movement sliders, up to 4 style references, moodboards) into equivalent prompt wording for workflows that expose only a text box. Enforces quoting in-image text verbatim with double quotes. Use when Krea 2 output looks flat, plastic, over-polished, symmetrically perfect or "AI-generated", or when the user asks for a mood such as editorial, filmic, quiet luxury, analog, brutalist, pastel, neon or painterly.
+version: 1.1.0
 ---
 
 # Krea 2 美学方向（Aesthetic Direction）
@@ -34,6 +34,10 @@ Krea 2 的强项是**风格与创作方向**——它不是靠堆形容词变好
 4. **不写空词**：`beautiful` / `perfect` / `high quality` / `8k` / `award-winning` /
    `masterpiece` 一律换成可观察的属性。
 5. 用户点名的调性**原样保留**，只在空缺处替它做决定；不要偷换成你自己的偏好。
+6. **画内文字硬性规范**：画面里出现文字时，用英文双引号 `"..."` 逐字写出确切文本，
+   并给位置与材质；1–3 个词最稳，严禁 `some text` / 空占位。
+   本 skill 不添加正文里的文字内容，只管它的质感与排印措辞；文字内容由主 skill
+   （`krea2-prompt-writing` / `krea2-anime-prompt` / `krea2-editorial-longform`）落实。
 
 ## Krea 2 的美学杠杆（官方控件 → 提示词等效写法）
 
@@ -62,7 +66,7 @@ Krea 2 界面上的四个控件，在只有文本框的工作流里要靠**措�
 
 | 层 | 要回答的问题 | 反面 |
 | --- | --- | --- |
-| ① 主方向 | 这是什么类型的美学？只选**一个** | `cinematic + anime + cyberpunk + Ghibli` 互相稀释 |
+| ① 主方向 | 这是什么类型的美学？只选**一个** | `cinematic + anime + cyberpunk + painterly` 互相稀释 |
 | ② 光 | 光从哪来、多高、多硬、什么色温、影子落在哪 | `dramatic lighting` / `beautiful light` |
 | ③ 材质 | 2–4 个材质分区，各自的触感与反光行为 | 每个表面都写 `detailed` |
 | ④ 色盘 | 3–5 个颜色 + 大致占比 + 谁是强调色 | 只写 `colorful` / `vibrant` |
@@ -128,6 +132,7 @@ and nothing glossy.`
 - [ ] 没有 `beautiful` / `perfect` / `high quality` / `8k` / `masterpiece`；
 - [ ] 没有滑杆数值、Creativity 档位名、LoRA 名、分辨率；
 - [ ] 没有标题行、代码块围栏、解释与结尾建议。
+- [ ] 画内文字用英文双引号逐字写出确切文本，或明确声明无文字。
 
 ## 示例
 

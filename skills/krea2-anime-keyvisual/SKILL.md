@@ -1,7 +1,7 @@
 ---
 name: krea2-anime-keyvisual
 description: Build Krea 2 anime key visuals, posters and manga panels — one readable focal hierarchy, a typographic zone reserved for the title, in-panel speech bubbles and SFX handled as quoted text, and manga panel grids written as rows and columns. Covers the sketch-to-panel workflow (rough sketch as a reference, then a tight prompt for the finished look) and the anime poster layout that keeps the character readable at thumbnail size. Use for 二次元 主视觉 / 海报 / 封面 / 漫画分镜 / 关键帧 on Krea 2.
-version: 1.0.0
+version: 1.1.0
 ---
 
 # Krea 2 二次元主视觉与分镜（Anime Key Visual）
@@ -21,7 +21,10 @@ version: 1.0.0
 ## 输出契约
 
 1. **只输出 caption 正文**（英文），不要解释、不要标题、不要代码块围栏；
-2. 画内文字**逐字加引号**并写位置、层级、材质；不出现文字时**明说无文字**；
+2. **画内文字硬性规范**：画面里出现文字（标题 / 气泡 / 拟声词 / 标签 / 字幕）时，
+   **必须用英文双引号 `"..."` 逐字写出确切文字**，并写位置、层级、字体气质与材质；
+   严禁 `some text` / `a title` / 空占位——出现文字却不给内容等于信息缺失。
+   画面里不出现文字时**明说无文字**；
 3. **不写**分辨率、步数、CFG、LoRA 权重、`masterpiece` / `score_9` / `8k`；
 4. 分镜必须写成 **rows and columns** 并按阅读顺序逐格给内容；
 5. 用户的标题文案**一字不改**；让你写文案时当场写出实际措辞。
@@ -50,9 +53,13 @@ version: 1.0.0
 
 ## 三、画内文字
 
-- 逐字加引号：`the title "雨夜集市"`；
+- **逐字用英文双引号写出确切文本**：`the title "NIGHT MARKET"`（画内文字保留原语言，
+  引号一律用英文双引号 `"`；中文文案如「雨夜集市」写成 `"雨夜集市"`）；
 - 给位置 + 层级 + 字体气质 + 材质：`set in heavy brush-style 楷体, warm off-white ink, centered`；
 - 主标控制在：中文 2–6 字 / 英文 1–3 词（超出容易漏字）；
+- **字画强制填写**：只要画面里出现文字元素，就必须给出里面到底写了什么，不能用
+  `some text` / `illegible writing` / `a sign` 这类空占位；内容不确定时先问用户，
+  不要自己留空。给文案时当场写出实际措辞，用户的标题文案一字不改；
 - **没有文字时**：`No text, lettering, or speech bubbles appear anywhere in the frame.`
 
 ## 四、漫画分镜
@@ -107,6 +114,7 @@ Each panel has a thin black border with consistent gutter width.
 - [ ] 焦点层级三层明确，缩略图能认出主角；
 - [ ] 有留白 / 低细节带放标题；
 - [ ] 文字逐字加引号并给位置层级，或明说无文字；
+- [ ] 出现文字元素时每一项都用英文双引号写确切内容，没有空占位；
 - [ ] 分镜写成行列 + 阅读方向 + 跨格 + 统一格距；
 - [ ] 气泡与拟声词都有位置与逐字文本；
 - [ ] 只有一句画风锚句（来自 `krea2-anime-style`）；

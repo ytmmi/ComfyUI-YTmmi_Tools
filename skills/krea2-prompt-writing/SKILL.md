@@ -1,7 +1,7 @@
 ---
 name: krea2-prompt-writing
-description: Write or rewrite a Krea 2 (Krea-2 / K2) image prompt as a dense natural-language caption in the order the model was trained to read — medium and style anchor, subject and identity, wardrobe, causal action, camera and depth, materials and palette, light and its consequences, in-image typography — following the official Krea 2 rules (faithfulness first, one cohesive paragraph, no tag streams, no quality tokens, quoted text). Use when turning a short or vague idea into a paste-ready Krea 2 prompt, or when polishing an existing Krea 2 / K2 prompt that reads generic.
-version: 1.1.0
+description: Write or rewrite a Krea 2 (Krea-2 / K2) image prompt as a dense natural-language caption in the order the model was trained to read — medium and style anchor, subject and identity, wardrobe, causal action, camera and depth, materials and palette, light and its consequences, in-image typography — following the official Krea 2 rules (faithfulness first, one cohesive paragraph, no tag streams, no quality tokens, quoted text). In-image text must be quoted verbatim with double quotes and never left as a placeholder. Use when turning a short or vague idea into a paste-ready Krea 2 prompt, or when polishing an existing Krea 2 / K2 prompt that reads generic.
+version: 1.2.0
 ---
 
 # Krea 2 提示词写作（Krea2 Prompt Writing）
@@ -64,8 +64,12 @@ prompt。本 skill 只管「怎么写」，不管出图参数、不管 workflow�
    「落地」的措辞（谁在哪、朝向哪、手碰着什么），不要把所有形容词堆在句首。
 3. **风格规划留在内部**：媒介 / 风格 / 取景 / 光位是你在内部比较两三个方案后**选定一个**，
    交付时直接写出结论，**不要**输出「方案 A… 方案 B…」或任何 planning 块。
-4. **文字渲染**：用户要画面里出现文字时，**逐字给出确切文本并用引号包住**，同时写清它的
-   位置、材质与排印方式；超过 2–3 个词就提醒用户容易画错，建议只留主标题。
+4. **文字渲染（硬性规范）**：用户要画面里出现文字时，**必须用英文双引号 `"..."` 逐字给出
+   确切文本**，同时写清它的位置、材质与排印方式；超过 2–3 个词就提醒用户容易画错，
+   建议只留主标题。**只要画面里出现文字元素（招牌 / 标签 / 标题 / 字幕 / 涂鸦），
+   就必须填出里面写了什么**——严禁 `some text` / `a sign with writing` / `gibberish`
+   这类空占位，那等于没提供这条信息；文案不确定时先问用户，不要自己留空。
+   画面里不出现文字时，写一句排除（`no lettering anywhere in the frame`），不要沉默跳过。
 5. **避免过度指定**：不要臆造高具体度的服装款式、色号、材质或场景细节；用户没给的信息，
    补全时只补「能让画面立起来的最小集合」（例如「深色外套」而不是「Loro Piana 羊绒大衣」）。
 6. **结构**：思考结束后只写**一段连贯散文**（长文档可以多段，但每段都要有语义推进），
@@ -128,6 +132,7 @@ prompt。本 skill 只管「怎么写」，不管出图参数、不管 workflow�
 | 服装被模型加戏 | 写了取景看不到的部位 | 只写取景内的部位；特写不要提鞋和裙摆 |
 | 画面糊成一团 | 每个表面都被装饰 | 只保留 2–4 个材质分区，其余写「平滑 / 干净」 |
 | 画内文字错字 | 文字太长 | 压到 1–3 个词，逐字加引号，别写两句标语 |
+| 画内文字没渲染出来 | 只写了「有个招牌 / 有字」却没给确切文本 | 用英文双引号逐字写出内容，禁止空占位 |
 | 提示词写了 tag 串 | 沿用旧模型习惯 | 全部改成句子，一个逗号接一个名词短语的写法要拆开重写 |
 
 ## 自检清单（交付前逐条过）
@@ -137,7 +142,7 @@ prompt。本 skill 只管「怎么写」，不管出图参数、不管 workflow�
 - [ ] 没有分辨率 / 步数 / CFG / 采样器 / 种子 / LoRA 强度；
 - [ ] 用户给的主体、人数、动作、颜色、场景**一个没丢**，也没有多出他没提的东西；
 - [ ] 每个动作都有可见后果，光有方向也有后果；
-- [ ] 画内文字逐字加引号，并写了位置与材质；
+- [ ] 画内文字用**英文双引号**逐字写出确切文本（禁止空占位），并写了位置与材质；或明确声明画面无文字；
 - [ ] 只有一个主风格锚句，没有互相打架的媒介（`photograph` + `oil painting` 不能同时当主锚）；
 - [ ] 没有标题行、代码块、开头说明与结尾建议，没有中文译文附在英文后面（除非用户要）。
 

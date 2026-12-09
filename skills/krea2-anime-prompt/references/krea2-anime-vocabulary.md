@@ -5,6 +5,8 @@
 ## 一、画风翻译表（名字 → 视觉属性）
 
 写画风时至少翻译其中**四个维度**；只写名字等于没写。
+本表**只列视觉属性词槽**，不列任何工作室 / 导演 / 画师 / 作品的例子——
+把具体名字写进正文会把风格描述拽向某个具体流派，反而偏移。
 
 | 维度 | 可选值（英文，直接进句子） |
 | --- | --- |
@@ -61,7 +63,8 @@ A <线索细节> shows that <刚才发生了什么>.
 | --- | --- | --- |
 | `masterpiece, best quality, 1girl, solo, long hair` | tag 流，无语法无空间 | 写成句子：`A girl with long hair stands alone…` |
 | `by (artist:1.3), @artist_name` | 权重 / @ 语法在自然语言编码器里无效 | 翻译成媒介 + 线条 + 上色 + 色盘 |
-| `Ghibli style, Makoto Shinkai style, cyberpunk` | 三个画派互相稀释 | 选一个主锚 + 一个有界限的偏移，写清偏移加在哪层 |
+| 堆三个媒介 / 三个画派属性 | 互相稀释，谁都不像 | 选一个主锚 + 一个有界限的偏移，写清偏移加在哪层 |
+| 用「某工作室 × 某工作室」描述混合 | 名字当风格锚，偏移且版权敏感 | 改成属性写法：一个主锚媒介 + 只动色盘或光的偏移 |
 | `Soul Society` / `World Martial Arts Tournament` | 专有名词不等于画面 | 用第二节五槽位重构 |
 | `very beautiful, ultra detailed, 8k` | 空词 | 换成具体材质 / 光位 / 色盘 |
 | `dynamic pose` | 无发力方向、无后果 | 写重心、发力方向、被带起的头发 / 水花 / 衣摆 |
@@ -75,4 +78,7 @@ A <线索细节> shows that <刚才发生了什么>.
 - 二次元家族的分层方法（画风锚句、场景重构、故事节点姿势、身份锚点）参考了社区
   Krea 2 提示词 skill 的共通做法（`krea2-anime-prompt-director`、
   `comfyui-kreatool` 等），此处按本仓库的 skill 规范重写，不直接复制其文本。
+- 画内文字用英文双引号逐字包住、画风只用视觉属性、单段自然语言：Krea 官方
+  `docs/prompting.md` / `docs/expansion.txt` 与社区提示词指南
+  （<https://www.mage.space/zh-CN/models/krea-2/prompting-guide>）。
 - 本 skill 与上述项目无隶属关系。
