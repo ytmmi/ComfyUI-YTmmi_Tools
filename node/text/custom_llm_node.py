@@ -2650,6 +2650,7 @@ class CustomLLMNode:
         injected = 0
         steps = []
         reads = []
+        already_read = set()
         final_text = ""
 
         for _round_index in range(max_rounds):
@@ -2679,6 +2680,7 @@ class CustomLLMNode:
                     read_max_chars=read_max_chars,
                     remaining_chars=max(0, total_max_chars - injected),
                     allowed_skills=allowed_skills,
+                    already_read=already_read,
                 )
                 injected += tool_chars
                 reads.extend(tool_reads)
@@ -2903,8 +2905,26 @@ class CustomLLMNode:
         )
         return final_text, trace.render()
 
+    @staticmethod
+    def _normalize_skill_arg(skill: str, path: str) -> tuple:
+        """归一化模型传入的 skill 与 path（容错带展示名括号或 skill/path 写法）。"""
+        s = str(skill or "").strip()
+        p = str(path or "SKILL.md").strip() or "SKILL.md"
+        # 剥离清单里可能带出的「（展示名）」或「(展示名)」后缀
+        s = re.sub(r"[（(][^）)]*[）)]\s*$", "", s).strip()
+        if p == "SKILL.md" and "/" in s:
+            head, tail = s.split("/", 1)
+            if head.strip() and tail.strip():
+                s, p = head.strip(), tail.strip()
+        return s, p
+
     def _run_builtin_tools(
-        self, tool_calls, read_max_chars, remaining_chars, allowed_skills=None
+        self,
+        tool_calls,
+        read_max_chars,
+        remaining_chars,
+        allowed_skills=None,
+        already_read=None,
     ) -> tuple:
         """执行模型请求的内置工具（后台声明，自动管理）。
 
@@ -2952,8 +2972,9 @@ class CustomLLMNode:
                 )
                 continue
 
-            skill = str(args.get("skill") or "").strip()
-            path = str(args.get("path") or "SKILL.md").strip() or "SKILL.md"
+            skill, path = self._normalize_skill_arg(
+                args.get("skill"), args.get("path")
+            )
             if not skill:
                 tool_messages.append(
                     {
@@ -2971,6 +2992,19 @@ class CustomLLMNode:
                         "content": (
                             f"错误：skills「{skill}」不在本次 skills 清单内，"
                             "只能读取清单中列出的 skills。"
+                        ),
+                    }
+                )
+                continue
+            read_key = (skill.casefold(), path)
+            if already_read is not None and read_key in already_read:
+                tool_messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call_id,
+                        "content": (
+                            f"提示：文件「{skill}/{path}」在本轮对话中已经读取过，"
+                            "请直接参考上方已注入的内容，无需重复读取。"
                         ),
                     }
                 )
@@ -2999,6 +3033,8 @@ class CustomLLMNode:
                 )
                 continue
 
+            if already_read is not None:
+                already_read.add(read_key)
             injected += len(file_text)
             reads.append((f"{skill}/{path}", skill, len(file_text)))
             tool_messages.append(
