@@ -1232,8 +1232,8 @@ def rate_limit_wait(key, limit_per_minute, clock=None) -> float:
         return 0.0
     if limit <= 0:
         return 0.0
-    now = (clock or time.monotonic)()
     with _RATE_LOCK:
+        now = (clock or time.monotonic)()
         marks = _RATE_MARKS.setdefault(key, deque())
         cutoff = now - RATE_WINDOW_SECONDS
         while marks and marks[0] <= cutoff:
@@ -1422,6 +1422,14 @@ if (
             return web.json_response(
                 {"error": "请输入接口地址（base_url）"}, status=400
             )
+        if not base_url.lower().startswith(("http://", "https://")):
+            return web.json_response(
+                {
+                    "error": "接口地址（base_url）格式异常，必须以 http:// 或 https:// 开头，"
+                    f"当前值：{base_url[:120]}"
+                },
+                status=400,
+            )
 
         url = base_url.rstrip("/") + "/models"
         headers = {"Authorization": f"Bearer {api_key}"}
@@ -1470,8 +1478,9 @@ class CustomLLMNode:
                     {"default": "", "multiline": False, "placeholder": "https://api.openai.com/v1"},
                 ),
                 "选择模型": (combo_model_options() or [""], {"default": ""}),
-                # 选择密钥储存器中已保存的密钥：自动填写 API密钥/接口地址（含「获取模型」）
-                "选择密钥": (key_names or [""], {"default": ""}),
+                # 选择密钥储存器中已保存的密钥：自动填写 API密钥/接口地址（含「获取模型」）；
+                # 始终保留空选项 ""（默认），避免密钥库非空时使用手动输入触发 Value not in list
+                "选择密钥": (list(dict.fromkeys(["", *key_names])) if key_names else [""], {"default": ""}),
                 "系统提示词": ("STRING", {"default": "", "multiline": True}),
                 "提示词": ("STRING", {"default": "", "multiline": True, "placeholder": "输入要求或问题"}),
                 "温度": ("FLOAT", {"default": 0.7, "min": 0.0, "max": 2.0, "step": 0.1}),
@@ -1744,6 +1753,14 @@ class CustomLLMNode:
         "backoff",
     ]
 
+    @classmethod
+    def VALIDATE_INPUTS(cls, 选择模型=None):
+        """「选择模型」选项在运行时通过「获取模型」填充，重启后缓存为空；
+        此处放行已保存的模型名（空值仍由 chat() 校验并报错），避免重启后
+        加载旧工作流触发 Value not in list。其余参数仍走 ComfyUI 默认校验。
+        """
+        return True
+
     def chat(
         self,
         **kwargs,
@@ -1842,7 +1859,7 @@ class CustomLLMNode:
         url = str(base_url).strip().rstrip("/") + "/chat/completions"
         # 防御：请求地址必须是 http(s) 接口地址。若 url 变成图片 data URL 等异常内容
         # （如端口误连接、变量污染），在此直接给出清晰报错而非底层 adapter 错误
-        if not (url.startswith("http://") or url.startswith("https://")):
+        if not url.lower().startswith(("http://", "https://")):
             raise ValueError(
                 "自定义LLM：接口地址（base_url）格式异常，必须以 http:// 或 https:// 开头，"
                 f"当前值：{url[:120]}"
@@ -1956,6 +1973,7 @@ class CustomLLMNode:
                 search_note=search_note,
                 throttle=throttle,
                 stats=retry_stats,
+                search_query=search_query,
             )
             if multi_turn:
                 remember_session_turn(session, str(prompt), final_text)
@@ -2012,6 +2030,7 @@ class CustomLLMNode:
                 search_responder=search_responder,
                 throttle=throttle,
                 stats=retry_stats,
+                search_query=search_query,
             )
         else:
             reply = self._post_chat(
@@ -2029,6 +2048,7 @@ class CustomLLMNode:
                 timeout=timeout,
                 throttle=throttle,
                 stats=retry_stats,
+                search_query=search_query,
             )
         # 「简略上下文」：单轮请求同样记录一步（思考 + 最终输出）
         effective_note = reply.search_note or search_note
@@ -2077,6 +2097,7 @@ class CustomLLMNode:
         timeout=REQUEST_TIMEOUT_DEFAULT,
         throttle=None,
         stats=None,
+        search_query="",
     ) -> "LLMReply":
         """发送一次 chat/completions 请求并返回助手文本（含思考内容）。
 
@@ -2133,6 +2154,7 @@ class CustomLLMNode:
                     images=images,
                     extra_fields=extra_fields,
                     timeout=timeout,
+                    search_query=search_query,
                 )
             except EmptyLLMOutputError as exc:
                 if not exc.retryable or empty_used >= empty_total:
@@ -2176,6 +2198,7 @@ class CustomLLMNode:
         images,
         extra_fields=None,
         timeout=REQUEST_TIMEOUT_DEFAULT,
+        search_query="",
     ) -> "LLMReply":
         """发送单次 chat/completions 请求并解析响应（同时保留思考内容）。
 
@@ -2216,10 +2239,16 @@ class CustomLLMNode:
             _status = int(getattr(response, "status_code", 0) or 0)
         except Exception:
             _status = 0
-        if 400 <= _status < 500 and payload_has_native_search(payload):
+        if (
+            400 <= _status < 500
+            and not is_retryable_status(_status)
+            and _status not in (401, 402, 403)
+            and payload_has_native_search(payload)
+        ):
             fallback_payload = strip_native_search(payload)
             fallback_payload["messages"] = local_search_messages(
-                fallback_payload["messages"]
+                fallback_payload["messages"],
+                query=search_query,
             )
             try:
                 fallback_response = requests.post(
@@ -2269,6 +2298,10 @@ class CustomLLMNode:
             data = response.json()
         except Exception as exc:
             raise RuntimeError(f"自定义LLM：响应解析失败（{exc}）") from exc
+        if not isinstance(data, dict):
+            raise RuntimeError(
+                f"自定义LLM：接口返回结果格式异常（期望 JSON 对象，实际为 {type(data).__name__}）"
+            )
 
         choices = data.get("choices") or []
         if not choices:
@@ -2285,9 +2318,9 @@ class CustomLLMNode:
         reasoning = self._extract_reasoning_text(message)
         tool_calls = extract_tool_calls(message)
 
-        if not text.strip():
-            # 工具调用：模型只返回 tool_calls、没有正文。本节点不执行工具，
-            # 因此把 tool_calls 序列化为输出文本（下游可自行解析），而不是报「空输出」。
+        if not text.strip() or (tool_calls and source == "reasoning_content"):
+            # 工具调用：模型只返回 tool_calls、没有正文（即使附带思考内容也优先走 tool_calls）。
+            # 本节点不执行工具时把 tool_calls 序列化为输出文本，而不是当成纯思考或报「空输出」。
             if tool_calls:
                 text = json.dumps(
                     {"tool_calls": tool_calls}, ensure_ascii=False, indent=2
@@ -2341,7 +2374,7 @@ class CustomLLMNode:
     def _chat_with_native_search_tools(
         self, url, headers, messages, model, temperature, max_tokens, top_p,
         seed, images, retries, extra_fields, timeout, search_responder=None,
-        throttle=None, stats=None,
+        throttle=None, stats=None, search_query="",
     ) -> "LLMReply":
         """渠道原生联网搜索的 tool 消息回注循环。
 
@@ -2359,7 +2392,7 @@ class CustomLLMNode:
                 temperature=temperature, max_tokens=max_tokens, top_p=top_p,
                 seed=seed, images=images, retries=retries,
                 extra_fields=extra_fields, timeout=timeout,
-                throttle=throttle, stats=stats,
+                throttle=throttle, stats=stats, search_query=search_query,
             )
             calls = list(reply.tool_calls or [])
             if reply.source == "tool_calls" and not calls:
@@ -2372,7 +2405,7 @@ class CustomLLMNode:
                 return reply
             convo.append({
                 "role": "assistant",
-                "content": "" if reply.source == "tool_calls" else reply.text,
+                "content": "" if reply.source in ("tool_calls", "reasoning_content") else reply.text,
                 "tool_calls": web_calls,
             })
             for call in web_calls:
@@ -2398,7 +2431,7 @@ class CustomLLMNode:
                 })
         # 轮数耗尽：去掉原生工具声明，改用本地搜索注入后收尾
         fallback_fields = strip_native_search(extra_fields or {})
-        convo = local_search_messages(convo)
+        convo = local_search_messages(convo, query=search_query)
         reply = self._post_chat(
             url=url, headers=headers, messages=convo, model=model,
             temperature=temperature, max_tokens=max_tokens, top_p=top_p,
@@ -2626,6 +2659,7 @@ class CustomLLMNode:
         search_note="",
         throttle=None,
         stats=None,
+        search_query="",
     ) -> tuple:
         """多轮按需读取 skills，直到模型给出最终答案或达到轮数上限。
 
@@ -2669,7 +2703,12 @@ class CustomLLMNode:
                 timeout=timeout,
                 throttle=throttle,
                 stats=stats,
+                search_query=search_query,
             )
+            if reply.search_note:
+                search_note = reply.search_note
+                if extra_fields:
+                    extra_fields = strip_native_search(extra_fields)
             step_index = len(steps) + 1
 
             # 内置工具调用（后台声明、自动执行）：模型通过原生 tool_calls 请求
@@ -2701,7 +2740,7 @@ class CustomLLMNode:
                 convo.append(
                     {
                         "role": "assistant",
-                        "content": "" if reply.source == "tool_calls" else reply.text,
+                        "content": "" if reply.source in ("tool_calls", "reasoning_content") else reply.text,
                         "tool_calls": reply.tool_calls,
                     }
                 )
@@ -2859,6 +2898,9 @@ class CustomLLMNode:
                     ),
                 }
             )
+            final_extra = dict(extra_fields or {})
+            if "tools" in final_extra:
+                final_extra["tool_choice"] = "none"
             reply = self._post_chat(
                 url=url,
                 headers=headers,
@@ -2869,11 +2911,12 @@ class CustomLLMNode:
                 top_p=top_p,
                 seed=seed,
                 images=images,
-                extra_fields=extra_fields,
+                extra_fields=final_extra,
                 retries=retries,
                 timeout=timeout,
                 throttle=throttle,
                 stats=stats,
+                search_query=search_query,
             )
             steps.append(
                 RunStep(
@@ -3080,6 +3123,14 @@ class CustomLLMNode:
             raise RuntimeError(
                 "自定义LLM：缺少 Pillow 库，请先安装 Pillow（pip install Pillow）"
             )
+        if tensor.dim() == 2:
+            tensor = tensor.unsqueeze(-1)
+        if tensor.dim() == 3:
+            channels = tensor.shape[-1]
+            if channels == 1:
+                tensor = tensor.expand(-1, -1, 3)
+            elif channels >= 4:
+                tensor = tensor[..., :3]
         arr = (
             tensor.detach().cpu().clamp(0.0, 1.0) * 255.0
         ).to(torch.uint8).numpy()
@@ -3104,7 +3155,7 @@ class CustomLLMNode:
     @staticmethod
     def _image_tensor_to_data_urls(image, max_side=IMAGE_MAX_SIDE_DEFAULT, detail="auto"):
         """IMAGE 张量 [B,H,W,C]（0~1 RGB）→ 逐帧 image_url 对象列表。"""
-        if image.dim() == 3:
+        if image.dim() in (2, 3):
             image = image.unsqueeze(0)
         return [
             CustomLLMNode._tensor_to_data_url(frame, max_side=max_side, detail=detail)

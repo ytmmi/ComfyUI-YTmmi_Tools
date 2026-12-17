@@ -142,9 +142,11 @@ app.registerExtension({
     };
   },
   nodeCreated(node) {
+    if (nodeClassOf(node) !== NODE_CLASS) return;
     installNode(node);
   },
   loadedGraphNode(node) {
+    if (nodeClassOf(node) !== NODE_CLASS) return;
     installNode(node);
   },
 });

@@ -229,11 +229,12 @@ app.registerExtension({
         });
         const data = await resp.json();
         const names = data.names || [];
-        const values = names.includes(combo.value)
-          ? names
+        const baseNames = names.includes("") ? names : ["", ...names];
+        const values = baseNames.includes(combo.value)
+          ? baseNames
           : combo.value
-            ? [...names, combo.value]
-            : names;
+            ? [...baseNames, combo.value]
+            : baseNames;
         setComboOptions(combo, values);
         this.setDirtyCanvas(true);
       } catch (e) {
@@ -278,7 +279,9 @@ app.registerExtension({
       // 「选择密钥」下拉：选择后自动回填 API密钥/接口地址
       const keyCombo = this.widgets?.find((w) => w.name === "选择密钥");
       if (keyCombo) {
+        const origKeyCb = keyCombo.callback;
         keyCombo.callback = (value) => {
+          origKeyCb?.call(keyCombo, value);
           if (value) this.fillKeyFromVault(value);
         };
       }
@@ -314,7 +317,10 @@ app.registerExtension({
     const originalOnConfigure = nodeType.prototype.onConfigure;
     nodeType.prototype.onConfigure = function () {
       const r = originalOnConfigure?.apply(this, arguments);
-      setTimeout(() => syncInputs(this), 0);
+      setTimeout(() => {
+        ensureValueInOptions(this);
+        syncInputs(this);
+      }, 0);
       return r;
     };
 
