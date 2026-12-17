@@ -46,6 +46,7 @@ app.registerExtension({
     // 同时记录所有「已知默认值」，用于判断控件内容是否为默认值（而非用户自定义）。
     let noteBySkill = {};
     let autoNote = fallbackNote;
+    let skillsLoaded = false;
     const knownDefaults = new Set();
     if (fallbackNote.trim()) knownDefaults.add(fallbackNote.trim());
 
@@ -80,7 +81,11 @@ app.registerExtension({
       const value = String(noteWidget.value ?? "");
       if (!isKnownDefault(value)) return; // 用户自定义内容，不动
 
-      const wanted = expectedNote(skillsWidget?.value);
+      const selected = String(skillsWidget?.value ?? "").trim();
+      // 尚未从后端拉取到 skills extra_note 映射前，不要把具体 skills 的默认说明误清空为 ""
+      if (selected && selected !== AUTO_SELECTION && !skillsLoaded) return;
+
+      const wanted = expectedNote(selected);
       if (value.trim() !== String(wanted ?? "").trim()) {
         noteWidget.value = wanted;
         node.setDirtyCanvas?.(true);
@@ -235,10 +240,12 @@ app.registerExtension({
           autoNote = String(data.auto_extra_note ?? "");
           registerDefault(autoNote);
         }
+        skillsLoaded = true;
 
-        // 自动刷新 + 已有明确选择 → 冻结选项与选中值，只允许更新附加说明映射。
+        // 自动刷新 + 已有明确选择 → 冻结选项与选中值，仅同步附加说明（不改动下拉选项）。
         // 在 fetch 之后重新判定：请求是异步的，期间用户可能刚做出选择。
         if (!force && hasExplicitChoice(this)) {
+          syncExtraNote(this);
           logInfo("已选择 skills 或模式，自动刷新已跳过（点「刷新skills」按钮可强制重扫）");
           return;
         }
@@ -294,6 +301,16 @@ app.registerExtension({
           return res;
         };
       }
+
+      // 部分前端交互路径只触发 node.onWidgetChanged，不触发 widget.callback
+      const originalOnWidgetChanged = this.onWidgetChanged;
+      this.onWidgetChanged = function (name, value, oldValue, widget) {
+        const res = originalOnWidgetChanged?.apply(this, arguments);
+        if (name === "选择skills" || widget?.name === "选择skills") {
+          syncExtraNote(this);
+        }
+        return res;
+      };
 
       // 节点创建后刷新一次，与磁盘上的 skills 目录保持同步（静默：不改按钮文字）。
       // 已有明确选择时该刷新会自动跳过，避免改动选中值。

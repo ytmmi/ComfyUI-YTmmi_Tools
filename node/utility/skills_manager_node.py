@@ -269,8 +269,8 @@ def _list_values(value) -> tuple:
 def _front_matter(path: Path) -> dict:
     """读取 SKILL.md 顶部的 YAML front matter（仅发现所需的标量与块标量）。"""
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeDecodeError):
         return {}
     if not lines or lines[0].strip() != "---":
         return {}
@@ -325,8 +325,8 @@ def _front_matter(path: Path) -> dict:
 def _meta_yaml(path: Path) -> dict:
     """读取 meta.yaml 中的标量与简单列表元数据。"""
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeDecodeError):
         return {}
 
     values: dict = {}
@@ -755,7 +755,10 @@ def default_extra_note(skill_id=None, builtin_root=None, custom_root=None) -> st
 
 
 def _read(path: Path) -> str:
-    return path.read_text(encoding="utf-8")
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        return path.read_text(encoding="utf-8", errors="replace")
 
 
 def normalize_mode(mode: str) -> str:
@@ -1596,6 +1599,20 @@ class SkillsManagerNode:
         "artist mixing",
         "image artist chain",
     ]
+
+    @classmethod
+    def VALIDATE_INPUTS(cls, 选择skills=None, 模式=None):
+        """兼容旧工作流保存的「模式」值（如 auto / H3-t2va / moss / qwen-image-t2i）
+        与「选择skills」留空兜底，避免在进入 load_skills() 之前被 ComfyUI 的
+        Value not in list 拦住；其余参数仍走 ComfyUI 默认校验。
+        """
+        if 选择skills is not None:
+            selected = str(选择skills).strip()
+            if selected and selected != AUTO_SELECTION:
+                known = {name.casefold() for name in skill_names()}
+                if selected.casefold() not in known:
+                    return f"skills管理器：未找到 skills「{selected}」"
+        return True
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
