@@ -59,13 +59,18 @@ function syncNode(node) {
   for (const name of HIDDEN_IN_BRIEF) {
     setVisible(findWidget(node, name), !brief);
   }
-  // 收敛节点高度：隐藏的控件不再占行。
-  // 只在算出的高度更小时才 setSize，避免某些前端实现把节点撑大。
+  // 同步节点高度：简略模式隐藏控件后收缩高度，详细模式展开控件后按需撑开高度。
   try {
     if (typeof node.computeSize === "function" && typeof node.setSize === "function") {
       const size = node.computeSize();
       const height = Array.isArray(size) ? size[1] : undefined;
-      if (typeof height === "number" && !Number.isNaN(height) && height < node.size?.[1]) {
+      const curHeight = node.size?.[1];
+      const needResize =
+        typeof height === "number" &&
+        !Number.isNaN(height) &&
+        typeof curHeight === "number" &&
+        (brief ? height < curHeight : height > curHeight);
+      if (needResize) {
         node.setSize([node.size?.[0] ?? size[0], height]);
       }
     }
@@ -125,9 +130,11 @@ app.registerExtension({
     };
   },
   nodeCreated(node) {
+    if (nodeClassOf(node) !== NODE_CLASS) return;
     installNode(node);
   },
   loadedGraphNode(node) {
+    if (nodeClassOf(node) !== NODE_CLASS) return;
     installNode(node);
   },
 });

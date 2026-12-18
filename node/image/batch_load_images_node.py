@@ -165,7 +165,8 @@ def _sort_files(
 
 def _load_image_as_tensor(path: Path) -> "torch.Tensor":
     """加载单张图片并转换为 torch Tensor (1, H, W, 3)。"""
-    img = Image.open(path).convert("RGB")
+    with Image.open(path) as raw_img:
+        img = raw_img.convert("RGB")
     import numpy as np
 
     array = np.array(img).astype(np.float32) / 255.0
@@ -308,8 +309,8 @@ class BatchLoadImagesNode:
         problems: list[str] = []
         for entry in entries:
             entry_files, entry_problems = _files_from_entry(entry, recursive=recursive)
-            # 文件夹内部先按「顺序」排好再拼接，避免跨路径时顺序互相打乱
-            if entry_files and Path(entry).is_dir():
+            # 文件夹及通配符命中的多图先按「顺序」排好再拼接，避免跨路径时顺序互相打乱
+            if len(entry_files) > 1:
                 entry_files = _sort_files(entry_files, 顺序)
             collected.extend(entry_files)
             problems.extend(entry_problems)
@@ -366,8 +367,8 @@ class BatchLoadImagesNode:
         if 顺序 not in ("随机", "固定"):
             state["current_pos"] = effective_position + batch_size
 
-        # 记录本次输出到 UI 的值，下次运行对比以判断是否手动修改
-        state["last_ui_pos"] = effective_position
+        # 记录本次回填到 UI 控件的值，下次运行对比以准确识别用户手动修改
+        state["last_ui_pos"] = state["current_pos"]
 
         return {
             # 只回填「位置」；「种子」由前端官方生成后控制机制本地改写，后端不回填

@@ -308,20 +308,28 @@ class SaveTextNode:
         text = str(value).strip().lower()
         return text if text in FORMAT_OPTIONS else DEFAULT_FORMAT
 
+    @staticmethod
+    def _sanitize_subfolder(base_dir: Path, subfolder: str) -> Path:
+        raw = (subfolder or "").strip().replace("\\", "/")
+        parts = [p for p in raw.split("/") if p and p not in (".", "..")]
+        target = base_dir.joinpath(*parts) if parts else base_dir
+        resolved_base = base_dir.resolve()
+        resolved_target = target.resolve()
+        try:
+            resolved_target.relative_to(resolved_base)
+        except ValueError:
+            return resolved_base
+        return resolved_target
+
     def _get_output_dir(self, subfolder: str, base_dir: Any = None) -> Path:
         if base_dir is not None:
-            root = Path(base_dir)
-            return root / subfolder if subfolder else root
+            return self._sanitize_subfolder(Path(base_dir), subfolder)
         if folder_paths is not None:
             try:
-                output_dir = folder_paths.get_output_directory()
-                if subfolder:
-                    output_dir = Path(output_dir) / subfolder
-                return Path(output_dir)
+                return self._sanitize_subfolder(Path(folder_paths.get_output_directory()), subfolder)
             except Exception:
                 pass
-        root = Path(os.getcwd()) / "output"
-        return root / subfolder if subfolder else root
+        return self._sanitize_subfolder(Path(os.getcwd()) / "output", subfolder)
 
 
 NODE_CLASS_MAPPINGS = {

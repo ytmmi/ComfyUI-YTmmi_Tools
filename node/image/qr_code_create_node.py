@@ -19,6 +19,11 @@ try:
     )
 except Exception:
     qrcode = None
+    QRCode = None
+    ERROR_CORRECT_L = None
+    ERROR_CORRECT_M = None
+    ERROR_CORRECT_Q = None
+    ERROR_CORRECT_H = None
 
 
 # 错误矫正等级映射
@@ -60,10 +65,12 @@ class CreateQrCodeNode:
         边长: int = 512,
         边距: int = 4,
     ) -> tuple:
-        if qrcode is None:
+        if qrcode is None or QRCode is None:
             raise RuntimeError(
                 "qrcode 未安装，请运行: pip install qrcode"
             )
+        if torch is None:
+            raise RuntimeError("torch 未安装，无法生成二维码图像张量")
 
         边长 = max(64, int(边长))
         边距 = max(0, int(边距))

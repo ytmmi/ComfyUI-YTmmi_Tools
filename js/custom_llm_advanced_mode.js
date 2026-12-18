@@ -76,13 +76,18 @@ function syncNode(node) {
   for (const name of HIDDEN_WHEN_BASIC) {
     setVisible(findWidget(node, name), advanced);
   }
-  // 收敛节点高度：隐藏的控件不再占行。
-  // 只在算出的高度更小时才 setSize，避免某些前端实现把节点撑大。
+  // 同步节点高度：关闭高级模式隐藏控件后收缩高度，开启高级模式后按需撑开高度。
   try {
     if (typeof node.computeSize === "function" && typeof node.setSize === "function") {
       const size = node.computeSize();
       const height = Array.isArray(size) ? size[1] : undefined;
-      if (typeof height === "number" && !Number.isNaN(height) && height < node.size?.[1]) {
+      const curHeight = node.size?.[1];
+      const needResize =
+        typeof height === "number" &&
+        !Number.isNaN(height) &&
+        typeof curHeight === "number" &&
+        (advanced ? height > curHeight : height < curHeight);
+      if (needResize) {
         node.setSize([node.size?.[0] ?? size[0], height]);
       }
     }

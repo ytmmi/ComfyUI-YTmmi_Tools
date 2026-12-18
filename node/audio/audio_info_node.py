@@ -507,9 +507,12 @@ class AudioInfoNode:
 
         if path is not None:
             info = probe_audio_file(path)
-            # 文件信息优先，缺失项用 AUDIO 波形补足
+            # 传入 AUDIO 波形时，时长/采样率/声道数/采样点数以实际张量为准（上游可能已裁剪或重采样），
+            # 文件编码格式/比特率/位深等元信息仍保留自源文件探测结果
             for key, value in value_info.items():
-                if not info.get(key):
+                if value is not None and value != "" and value != 0:
+                    info[key] = value
+                elif not info.get(key):
                     info[key] = value
             display_name = os.path.basename(path)
             full_path = path

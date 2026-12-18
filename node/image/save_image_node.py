@@ -377,32 +377,41 @@ class SaveImageNode:
 
     def _collect_workflow_data(self, kwargs: dict[str, Any]) -> dict[str, Any]:
         prompt = kwargs.get("prompt")
+        extra_pnginfo = kwargs.get("extra_pnginfo")
+        if isinstance(extra_pnginfo, dict) and extra_pnginfo:
+            merged = dict(extra_pnginfo)
+            if prompt and "prompt" not in merged:
+                merged["prompt"] = prompt
+            return _normalize_workflow_payload(merged)
         if prompt:
             return _normalize_workflow_payload(prompt)
-        extra_pnginfo = kwargs.get("extra_pnginfo")
-        if isinstance(extra_pnginfo, dict):
-            return _normalize_workflow_payload(extra_pnginfo)
         return _normalize_workflow_payload({})
+
+    @staticmethod
+    def _sanitize_subfolder(base_dir: Path, subfolder: str) -> Path:
+        raw = (subfolder or "").strip().replace("\\", "/")
+        parts = [p for p in raw.split("/") if p and p not in (".", "..")]
+        target = base_dir.joinpath(*parts) if parts else base_dir
+        resolved_base = base_dir.resolve()
+        resolved_target = target.resolve()
+        try:
+            resolved_target.relative_to(resolved_base)
+        except ValueError:
+            return resolved_base
+        return resolved_target
 
     def _get_output_dir(
         self, subfolder: str, base_dir: Optional[Union[str, os.PathLike[str]]] = None
     ) -> Path:
         """返回实际保存目录；base_dir 用于测试时覆盖输出根目录。"""
         if base_dir is not None:
-            root = Path(base_dir)
-            return root / subfolder if subfolder else root
+            return self._sanitize_subfolder(Path(base_dir), subfolder)
         if folder_paths is not None:
             try:
-                output_dir = folder_paths.get_output_directory()
-                if subfolder:
-                    output_dir = Path(output_dir) / subfolder
-                return Path(output_dir)
+                return self._sanitize_subfolder(Path(folder_paths.get_output_directory()), subfolder)
             except Exception:
                 pass
-        fallback = Path(os.getcwd()) / "output"
-        if subfolder:
-            fallback = fallback / subfolder
-        return fallback
+        return self._sanitize_subfolder(Path(os.getcwd()) / "output", subfolder)
 
     @staticmethod
     def _relative_subfolder(folder: Path, root: Path) -> str:

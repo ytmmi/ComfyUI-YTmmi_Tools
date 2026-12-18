@@ -793,8 +793,20 @@ def local_search_messages(
                     )
                 break
     results = local_web_search(q, max_results=max_results, timeout=timeout)
+    search_ctx = format_search_context(q, results)
     out = list(messages or [])
-    out.append({"role": "user", "content": format_search_context(q, results)})
+    # 若末尾已是 user 消息，合并到该消息中，避免产生连续两条 user 消息导致严格 API 报 400
+    if out and isinstance(out[-1], dict) and out[-1].get("role") == "user":
+        last = dict(out[-1])
+        content = last.get("content")
+        if isinstance(content, list):
+            last["content"] = list(content) + [{"type": "text", "text": search_ctx}]
+        else:
+            base = str(content or "")
+            last["content"] = f"{base}\n\n{search_ctx}" if base else search_ctx
+        out[-1] = last
+    else:
+        out.append({"role": "user", "content": search_ctx})
     return out
 
 
@@ -1716,6 +1728,13 @@ class CustomLLMNode:
     FUNCTION = "chat"
     OUTPUT_NODE = False
     OUTPUT_IS_LIST = (False, False)
+
+    @classmethod
+    def IS_CHANGED(cls, **kwargs):
+        """开启多轮对话时禁用缓存，确保相同输入也能继续下一轮会话。"""
+        if kwargs.get("启用多轮对话", False):
+            return float("NaN")
+        return ""
     SEARCH_ALIASES = [
         "llm",
         "chat",
@@ -2385,7 +2404,18 @@ class CustomLLMNode:
         每轮把 tool_calls 与对应的结果追加进会话再请求，拿到正常文本即结束。
         轮数耗尽时去掉原生字段、改用本地搜索注入后收尾，保证始终有文本输出。
         """
+        def _accumulate_stats(total_usage: dict, total_elapsed: float, cur_reply: "LLMReply") -> float:
+            total_elapsed += float(cur_reply.elapsed or 0.0)
+            if isinstance(cur_reply.usage, dict):
+                for k in ("prompt_tokens", "completion_tokens", "total_tokens"):
+                    val = cur_reply.usage.get(k)
+                    if isinstance(val, (int, float)):
+                        total_usage[k] = int(total_usage.get(k, 0)) + int(val)
+            return total_elapsed
+
         convo = list(messages)
+        total_usage: dict = {}
+        total_elapsed = 0.0
         for _ in range(NATIVE_TOOL_MAX_ROUNDS):
             reply = self._post_chat(
                 url=url, headers=headers, messages=convo, model=model,
@@ -2394,6 +2424,7 @@ class CustomLLMNode:
                 extra_fields=extra_fields, timeout=timeout,
                 throttle=throttle, stats=stats, search_query=search_query,
             )
+            total_elapsed = _accumulate_stats(total_usage, total_elapsed, reply)
             calls = list(reply.tool_calls or [])
             if reply.source == "tool_calls" and not calls:
                 try:
@@ -2402,12 +2433,18 @@ class CustomLLMNode:
                     calls = []
             web_calls = [c for c in calls if _is_native_search_tool_call(c)]
             if not web_calls:
+                if total_usage:
+                    reply.usage = total_usage
+                reply.elapsed = total_elapsed
                 return reply
-            convo.append({
+            assistant_msg = {
                 "role": "assistant",
                 "content": "" if reply.source in ("tool_calls", "reasoning_content") else reply.text,
                 "tool_calls": web_calls,
-            })
+            }
+            if reply.reasoning:
+                assistant_msg["reasoning_content"] = reply.reasoning
+            convo.append(assistant_msg)
             for call in web_calls:
                 fn = call.get("function") if isinstance(call, dict) else {}
                 if not isinstance(fn, dict):
@@ -2439,6 +2476,10 @@ class CustomLLMNode:
             extra_fields=fallback_fields, timeout=timeout,
             throttle=throttle, stats=stats,
         )
+        total_elapsed = _accumulate_stats(total_usage, total_elapsed, reply)
+        if total_usage:
+            reply.usage = total_usage
+        reply.elapsed = total_elapsed
         reply.search_note = "本地搜索（渠道原生搜索未收敛后回退）"
         return reply
 
@@ -2737,13 +2778,14 @@ class CustomLLMNode:
                         executed_reads=len(tool_reads),
                     )
                 )
-                convo.append(
-                    {
-                        "role": "assistant",
-                        "content": "" if reply.source in ("tool_calls", "reasoning_content") else reply.text,
-                        "tool_calls": reply.tool_calls,
-                    }
-                )
+                assistant_msg = {
+                    "role": "assistant",
+                    "content": "" if reply.source in ("tool_calls", "reasoning_content") else reply.text,
+                    "tool_calls": reply.tool_calls,
+                }
+                if reply.reasoning:
+                    assistant_msg["reasoning_content"] = reply.reasoning
+                convo.append(assistant_msg)
                 convo.extend(tool_messages)
                 continue
 
@@ -2889,15 +2931,17 @@ class CustomLLMNode:
             )
         else:
             # 达到轮数上限仍未给出最终答案：再请求一次并要求直接作答
-            convo.append(
-                {
-                    "role": "user",
-                    "content": (
-                        f"已达到最大读取轮数（{max_rounds}）。"
-                        "请立即基于已获得的内容直接给出最终答案，不要再请求读取。"
-                    ),
-                }
+            # 若末尾已是 user 消息（如 READ 回注轮），合并到该消息避免连续两条 user 消息报 400
+            final_reminder = (
+                f"已达到最大读取轮数（{max_rounds}）。"
+                "请立即基于已获得的内容直接给出最终答案，不要再请求读取。"
             )
+            if convo and isinstance(convo[-1], dict) and convo[-1].get("role") == "user":
+                last = dict(convo[-1])
+                last["content"] = str(last.get("content") or "") + "\n\n" + final_reminder
+                convo[-1] = last
+            else:
+                convo.append({"role": "user", "content": final_reminder})
             final_extra = dict(extra_fields or {})
             if "tools" in final_extra:
                 final_extra["tool_choice"] = "none"

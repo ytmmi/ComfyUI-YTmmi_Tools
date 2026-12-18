@@ -102,8 +102,9 @@ app.registerExtension({
       const cur = widget.options?.values;
       if (Array.isArray(cur)) {
         cur.splice(0, cur.length, ...values);
+      } else {
+        widget.options = { ...(widget.options || {}), values: [...values] };
       }
-      widget.options = { ...(widget.options || {}), values: [...values] };
     };
 
     /**

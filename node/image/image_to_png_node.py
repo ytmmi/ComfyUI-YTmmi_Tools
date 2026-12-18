@@ -44,8 +44,8 @@ class ImageToPngNode:
                 "子文件夹": ("STRING", {"default": ""}),
             },
             "hidden": {
-                "prompt": ("PROMPT",),
-                "extra_pnginfo": ("EXTRA_PNGINFO",),
+                "prompt": "PROMPT",
+                "extra_pnginfo": "EXTRA_PNGINFO",
             },
         }
 
@@ -60,8 +60,9 @@ class ImageToPngNode:
         filename_prefix = kwargs.get("文件名前缀", "ComfyUI")
         subfolder = kwargs.get("子文件夹", "")
         output_dir = kwargs.get("output_dir")
+        json_mod = __import__("json")
         workflow_payload = self._collect_workflow_data(kwargs)
-        workflow_json = __import__("json").dumps(
+        workflow_json = json_mod.dumps(
             workflow_payload, ensure_ascii=False, sort_keys=True
         )
         output_dir_path = (
@@ -73,38 +74,70 @@ class ImageToPngNode:
             return (None, workflow_json)
 
         pil_images = self._to_pil_images(image)
-        for index, pil_image in enumerate(pil_images, start=1):
-            safe_prefix = self._sanitize_filename(filename_prefix) or "ComfyUI"
-            filename = f"{safe_prefix}_{index:05d}.png"
+        safe_prefix = self._sanitize_filename(filename_prefix) or "ComfyUI"
+        counter = self._next_counter(output_dir_path, safe_prefix)
+        prompt = kwargs.get("prompt")
+        extra_pnginfo = kwargs.get("extra_pnginfo")
+        for pil_image in pil_images:
+            filename = f"{safe_prefix}_{counter:05d}.png"
             output_path = output_dir_path / filename
+            counter += 1
             pnginfo = PngImagePlugin.PngInfo()
-            pnginfo.add_text("workflow", workflow_json)
+            wrote_standard = False
+            if prompt is not None:
+                pnginfo.add_text("prompt", json_mod.dumps(prompt, ensure_ascii=False))
+                wrote_standard = True
+            if isinstance(extra_pnginfo, dict):
+                for key, val in extra_pnginfo.items():
+                    pnginfo.add_text(str(key), json_mod.dumps(val, ensure_ascii=False))
+                    wrote_standard = True
+            if not wrote_standard:
+                pnginfo.add_text("workflow", workflow_json)
             pil_image.convert("RGB").save(output_path, format="PNG", pnginfo=pnginfo)
 
         return (image, workflow_json)
 
+    def _next_counter(self, output_dir: Path, safe_prefix: str) -> int:
+        pattern = re.compile(rf"^{re.escape(safe_prefix)}_(\d+)\.png$")
+        max_num = 0
+        if output_dir.exists():
+            for entry in output_dir.iterdir():
+                match = pattern.match(entry.name)
+                if match:
+                    max_num = max(max_num, int(match.group(1)))
+        return max_num + 1
+
     def _collect_workflow_data(self, kwargs: dict[str, Any]) -> dict[str, Any]:
+        extra_pnginfo = kwargs.get("extra_pnginfo")
+        if isinstance(extra_pnginfo, dict) and extra_pnginfo:
+            return _normalize_workflow_payload(extra_pnginfo)
         prompt = kwargs.get("prompt")
         if prompt:
             return _normalize_workflow_payload(prompt)
-        extra_pnginfo = kwargs.get("extra_pnginfo")
-        if isinstance(extra_pnginfo, dict):
-            return _normalize_workflow_payload(extra_pnginfo)
         return _normalize_workflow_payload({})
 
+    def _sanitize_subfolder(self, base_dir: Path, subfolder: str) -> Path:
+        raw = (subfolder or "").strip().replace("\\", "/")
+        parts = [p for p in raw.split("/") if p and p not in (".", "..")]
+        target = base_dir.joinpath(*parts) if parts else base_dir
+        resolved_base = base_dir.resolve()
+        resolved_target = target.resolve()
+        try:
+            resolved_target.relative_to(resolved_base)
+        except ValueError:
+            return resolved_base
+        return resolved_target
+
     def _get_output_dir(self, subfolder: str) -> Path:
+        base_dir = None
         if folder_paths is not None:
             try:
-                output_dir = folder_paths.get_output_directory()
-                if subfolder:
-                    output_dir = Path(output_dir) / subfolder
-                return Path(output_dir)
+                base_dir = Path(folder_paths.get_output_directory())
             except Exception:
-                pass
-        base_dir = Path(os.getcwd()) / "output"
-        if subfolder:
-            base_dir = base_dir / subfolder
-        return base_dir
+                base_dir = None
+        if base_dir is None:
+            base_dir = Path(os.getcwd()) / "output"
+        return self._sanitize_subfolder(base_dir, subfolder)
 
     def _sanitize_filename(self, value: str) -> str:
         value = re.sub(r"[^A-Za-z0-9._-]+", "_", value.strip())

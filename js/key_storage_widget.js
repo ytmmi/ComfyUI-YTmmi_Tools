@@ -26,8 +26,9 @@ app.registerExtension({
       const cur = widget.options?.values;
       if (Array.isArray(cur)) {
         cur.splice(0, cur.length, ...values);
+      } else {
+        widget.options = { ...(widget.options || {}), values: [...values] };
       }
-      widget.options = { ...(widget.options || {}), values: [...values] };
     };
 
     // 将「选择密钥」的当前值补入选项列表（防 Value not in list）
@@ -96,11 +97,14 @@ app.registerExtension({
           alert("保存失败：" + (data.error || resp.status));
           return;
         }
+        // 保存成功后清空明文「密钥」输入框，避免工作流序列化保存明文
+        keyWidget.value = "";
         // 保存成功后刷新「选择密钥」下拉，并回填选中值
         const combo = this.widgets?.find((w) => w.name === "选择密钥");
         if (combo) {
           const names = data.names || [];
-          setComboOptions(combo, names);
+          const values = names.includes("") ? names : ["", ...names];
+          setComboOptions(combo, values);
           combo.value = names.includes(name) ? name : combo.value;
           combo.callback?.(combo.value);
         }

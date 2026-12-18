@@ -201,8 +201,9 @@ app.registerExtension({
       const cur = widget.options?.values;
       if (Array.isArray(cur)) {
         cur.splice(0, cur.length, ...values);
+      } else {
+        widget.options = { ...(widget.options || {}), values: [...values] };
       }
-      widget.options = { ...(widget.options || {}), values: [...values] };
     };
 
     // 将控件的当前值补入选项列表（防 Value not in list）
@@ -242,28 +243,15 @@ app.registerExtension({
       }
     };
 
-    // 选择「选择密钥」后回填 API密钥/接口地址
+    // 选择「选择密钥」后不再把明文密钥写入可序列化控件，改为清空手动框，
+    // 由后端在执行与获取模型时直接解密密钥库中的凭据，避免工作流/PNG 泄露明文 API Key
     nodeType.prototype.fillKeyFromVault = async function (name) {
       if (!name) return;
-      try {
-        const resp = await fetch("/ytmmi/keys/get", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ 名称: name }),
-        });
-        const data = await resp.json();
-        if (!resp.ok) {
-          alert("读取密钥失败：" + (data.error || resp.status));
-          return;
-        }
-        const apiKeyWidget = this.widgets?.find((w) => w.name === "API密钥");
-        const baseUrlWidget = this.widgets?.find((w) => w.name === "接口地址");
-        if (apiKeyWidget && data["密钥"]) apiKeyWidget.value = data["密钥"];
-        if (baseUrlWidget && data["接口地址"]) baseUrlWidget.value = data["接口地址"];
-        this.setDirtyCanvas(true);
-      } catch (e) {
-        alert("读取密钥失败：" + (e.message || e));
-      }
+      const apiKeyWidget = this.widgets?.find((w) => w.name === "API密钥");
+      const baseUrlWidget = this.widgets?.find((w) => w.name === "接口地址");
+      if (apiKeyWidget) apiKeyWidget.value = "";
+      if (baseUrlWidget) baseUrlWidget.value = "";
+      this.setDirtyCanvas(true);
     };
 
     const originalOnNodeCreated = nodeType.prototype.onNodeCreated;

@@ -131,10 +131,10 @@ class H3SigmaRefinerNode:
         if idx == -1 or idx >= len(sigmas_cpu) - 1:
             return (sigmas,)
 
-        # 提取头部未修改序列与待精修的起始点
+        # 提取头部未修改序列与待精修的起始点（保证终点不大于起点，维持单调非递增）
         unmodified_head = sigmas_cpu[:idx]
         start_value = sigmas_cpu[idx].item()
-        end_value = max(end_at_sigma, sigmas_cpu[-1].item())
+        end_value = min(start_value, max(end_at_sigma, sigmas_cpu[-1].item()))
 
         original_tail_len = len(sigmas_cpu) - idx
         new_tail_len = original_tail_len + extra_steps

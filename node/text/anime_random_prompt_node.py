@@ -957,7 +957,7 @@ class AnimeRandomPromptNode:
         # --- 角色：文本命中 / 空输入随机 ---
         role_query = str(kwargs.get("角色", "") or "").strip()
         role_parts = []
-        role_rec = None
+        role_recs = []
         if role_query:
             hits, misses = match_character(role_query)
             for rec in hits:
@@ -965,7 +965,7 @@ class AnimeRandomPromptNode:
                 trigger = rec.get("trigger") or rec.get("tag") or rec.get("name_en") or ""
                 if trigger:
                     role_parts.append(trigger)
-                role_rec = rec
+                role_recs.append(rec)
                 report_lines.append("[角色] 文本命中「%s」→ %s" % (role_query, label))
             for miss in misses:
                 report_lines.append("[角色] 未命中「%s」" % miss)
@@ -976,6 +976,7 @@ class AnimeRandomPromptNode:
                     trigger = role_rec.get("trigger") or role_rec.get("tag") or role_rec.get("name_en") or ""
                     if trigger:
                         role_parts.append(trigger)
+                    role_recs.append(role_rec)
                     report_lines.append(
                         "[角色] 随机 → %s"
                         % (role_rec.get("name_zh") or role_rec.get("name_en") or role_rec.get("tag"))
@@ -986,28 +987,32 @@ class AnimeRandomPromptNode:
                 trigger = role_rec.get("trigger") or role_rec.get("tag") or role_rec.get("name_en") or ""
                 if trigger:
                     role_parts.append(trigger)
+                role_recs.append(role_rec)
                 report_lines.append(
                     "[角色] 空输入随机 → %s"
                     % (role_rec.get("name_zh") or role_rec.get("name_en") or role_rec.get("tag"))
                 )
 
-        # 角色外观标签（发色 / 瞳色等），跳过与已选重复的
+        # 角色外观标签（发色 / 瞳色等），覆盖全部命中角色并跳过重复项
         chosen_values = [v for values in chosen.values() for v in values]
-        appearance = character_appearance(role_rec, chosen_values, level_num)
-        if appearance:
-            role_parts.extend(appearance)
-            report_lines.append("[角色] 外观 → %s" % ", ".join(appearance))
+        all_appearances = []
+        for rec in role_recs:
+            appearance = character_appearance(rec, chosen_values + role_parts, level_num)
+            for tag in appearance:
+                if tag not in role_parts:
+                    role_parts.append(tag)
+                    all_appearances.append(tag)
+        if all_appearances:
+            report_lines.append("[角色] 外观 → %s" % ", ".join(all_appearances))
         report_lines.append("")
 
-        # --- 组装正向提示词 ---
+        # --- 组装正向提示词（顺序：质量 → 画师 → 角色 → 其余槽位）---
         parts = []
-        for tag in role_parts:
-            tag = str(tag).strip()
-            if tag and tag not in parts:
-                parts.append(tag)
-        for slot_key in POSITIVE_ORDER:
+        lead_slots = ("quality", "artist")
+
+        def _append_slot(slot_key: str) -> None:
             if slot_key not in active_slots:
-                continue
+                return
             for value in chosen.get(slot_key, []):
                 value = str(value).strip()
                 if not value:
@@ -1016,6 +1021,17 @@ class AnimeRandomPromptNode:
                     value = "@" + value  # Anima 画师标签必须带 @
                 if value not in parts:
                     parts.append(value)
+
+        for slot_key in POSITIVE_ORDER:
+            if slot_key in lead_slots:
+                _append_slot(slot_key)
+        for tag in role_parts:
+            tag = str(tag).strip()
+            if tag and tag not in parts:
+                parts.append(tag)
+        for slot_key in POSITIVE_ORDER:
+            if slot_key not in lead_slots:
+                _append_slot(slot_key)
         for tag in preset_extra_tags(preset, level_num):
             tag = str(tag).strip()
             if tag and tag not in parts:

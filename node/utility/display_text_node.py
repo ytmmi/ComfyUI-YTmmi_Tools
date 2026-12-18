@@ -185,6 +185,8 @@ class DisplayTextNode:
             return str(value)
         if isinstance(value, torch.Tensor):
             return "[不展示] 张量数据（图像 / 视频帧 / 蒙版等）"
+        if hasattr(value, "get_components") and hasattr(value, "get_dimensions"):
+            return "[不展示] 视频数据 (VIDEO)"
         if isinstance(value, dict):
             if "samples" in value:
                 return "[不展示] 潜空间数据 (LATENT)"

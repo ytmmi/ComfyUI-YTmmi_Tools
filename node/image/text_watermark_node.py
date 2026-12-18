@@ -94,10 +94,10 @@ def scan_system_fonts() -> list[str]:
                     continue
                 seen_stems.add(stem)
                 display = _get_font_display_name(fpath)
-                # 同名时用户字体优先
+                # 同名时用户字体优先，避免同一字体家族在下拉列表重复出现
                 if display not in _FONT_PATH_MAP:
                     _FONT_PATH_MAP[display] = fpath
-                fonts.append(display)
+                    fonts.append(display)
         except Exception:
             pass
 
@@ -165,7 +165,7 @@ def _auto_detect_font(size: int) -> ImageFont.FreeTypeFont:
 
 def _parse_hex_color(hex_str: str) -> tuple[int, int, int]:
     """解析十六进制颜色字符串为 RGB 元组。支持 #RRGGBB 和 #RGB 格式。"""
-    hex_str = hex_str.lstrip("#").strip()
+    hex_str = str(hex_str or "").strip().lstrip("#").strip()
     if not hex_str:
         return (255, 255, 255)
     if len(hex_str) == 3:
@@ -193,9 +193,10 @@ def _tensor_to_pil(image: torch.Tensor) -> Image.Image:
     return Image.fromarray((array * 255).clip(0, 255).astype("uint8"), "RGB")
 
 
-def _pil_to_tensor(pil_image: Image.Image) -> torch.Tensor:
+def _pil_to_tensor(pil_image: Image.Image, preserve_alpha: bool = False) -> torch.Tensor:
     """将 PIL Image 转为 ComfyUI 的 IMAGE 张量 (1,H,W,C)。"""
-    array = np.array(pil_image.convert("RGB")).astype(np.float32) / 255.0
+    mode = "RGBA" if preserve_alpha else "RGB"
+    array = np.array(pil_image.convert(mode)).astype(np.float32) / 255.0
     return torch.from_numpy(array).unsqueeze(0)
 
 
@@ -276,22 +277,21 @@ class TextWatermarkNode:
             pos_x = self._resolve_position(字位置x, img_width)
             pos_y = self._resolve_position(字位置y, img_height)
 
-            # 绘制水印
-            if pil_image.mode != "RGBA":
+            # 绘制水印（记录原图是否带透明通道，避免无意丢失 Alpha）
+            had_alpha = pil_image.mode == "RGBA"
+            if not had_alpha:
                 pil_image = pil_image.convert("RGBA")
 
             # 创建透明层绘制文字
             txt_layer = Image.new("RGBA", pil_image.size, (0, 0, 0, 0))
             draw = ImageDraw.Draw(txt_layer)
 
-            # 计算文字边界，用于对齐
+            # 计算文字边界，扣除 bbox[0]/bbox[1] 字形偏移以精确居中
             bbox = draw.textbbox((0, 0), 文字, font=font)
             text_width = bbox[2] - bbox[0]
             text_height = bbox[3] - bbox[1]
-
-            # 如果位置在中心附近，微调使文字居中
-            draw_x = pos_x - text_width // 2
-            draw_y = pos_y - text_height // 2
+            draw_x = pos_x - text_width // 2 - bbox[0]
+            draw_y = pos_y - text_height // 2 - bbox[1]
 
             # 解析颜色（支持 #RRGGBB 或 #RGB 格式）
             color_rgb = _parse_hex_color(文字颜色)
@@ -299,9 +299,11 @@ class TextWatermarkNode:
             draw.text((draw_x, draw_y), 文字, font=font, fill=(*color_rgb, alpha))
 
             # 合并图层
-            watermarked = Image.alpha_composite(pil_image, txt_layer).convert("RGB")
+            watermarked = Image.alpha_composite(pil_image, txt_layer)
+            if not had_alpha:
+                watermarked = watermarked.convert("RGB")
 
-            result_tensors.append(_pil_to_tensor(watermarked))
+            result_tensors.append(_pil_to_tensor(watermarked, preserve_alpha=had_alpha))
 
         result = torch.cat(result_tensors, dim=0)
         return (result,)

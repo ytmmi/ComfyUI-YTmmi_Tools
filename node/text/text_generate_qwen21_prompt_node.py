@@ -601,13 +601,21 @@ def _install_chunked_head(root, chunk_rows=HEAD_CHUNK_ROWS_DEFAULT):
     chunk_rows = max(1, min(int(chunk_rows), vocab))
 
     def chunked_logits(self, x):
+        # 动态读取当前 module.weight 的量化张量，避免模型卸载/重载后闭包持有过期设备张量
+        cur_weight = getattr(module, "weight", None)
+        cur_params = getattr(cur_weight, "_params", None) or params
+        cur_qdata = getattr(cur_weight, "_qdata", None)
+        if cur_qdata is None:
+            cur_qdata = qdata
+        cur_scale = getattr(cur_params, "scale", None)
+        cur_layout = getattr(module, "layout_type", None) or getattr(cur_weight, "layout_type", None) or layout_type
         tail = x[:, -1:]
         parts = []
         for start in range(0, vocab, chunk_rows):
             end = min(start + chunk_rows, vocab)
-            sub_scale = scale[start:end] if (scale is not None and scale.dim() >= 2) else scale
-            sub_params = dataclasses.replace(params, scale=sub_scale, orig_shape=(end - start, inner))
-            sub = QuantizedTensor(qdata[start:end], layout_type, sub_params)
+            sub_scale = cur_scale[start:end] if (cur_scale is not None and cur_scale.dim() >= 2) else cur_scale
+            sub_params = dataclasses.replace(cur_params, scale=sub_scale, orig_shape=(end - start, inner))
+            sub = QuantizedTensor(cur_qdata[start:end], cur_layout, sub_params)
             parts.append(torch.nn.functional.linear(tail, sub, None))
         return parts[0] if len(parts) == 1 else torch.cat(parts, dim=-1)
 
@@ -1326,21 +1334,23 @@ class TextGenerateQwen21PromptNode:
             mtp=False,
         )
         image_embeds = count_image_embeds(tokens) if has_image else 0
-        with release_vision_after_prefill(entry.root, image_embeds, entry.visual if has_image else None):
-            if think_end_id is not None:
-                sampler = sample_token_with_thinking_budget(
-                    entry.root.sample_token, think_end_id, budget)
-                with temporary_sample_token(entry.root, sampler):
+        try:
+            with release_vision_after_prefill(entry.root, image_embeds, entry.visual if has_image else None):
+                if think_end_id is not None:
+                    sampler = sample_token_with_thinking_budget(
+                        entry.root.sample_token, think_end_id, budget)
+                    with temporary_sample_token(entry.root, sampler):
+                        generated = generate_without_patcher(entry, tokens, **generate_kwargs)
+                else:
                     generated = generate_without_patcher(entry, tokens, **generate_kwargs)
-            else:
-                generated = generate_without_patcher(entry, tokens, **generate_kwargs)
-        if has_image:
-            _place_vision(entry, want_gpu=False)
+        finally:
+            if has_image:
+                _place_vision(entry, want_gpu=False)
         text = clip.decode(generated)
 
-        # 与原生 TextGenerate 一致：思考块要么在生成文本里，要么被 max_length 截断而没有结束标记
+        # 思考块切分：若已闭合 </think> 则直接拆分；未闭合时仅在开启思考或显式含 <think> 前缀时归为思考块
         reasoning, closed, answer = text.partition("</think>")
-        if not reasoning.lstrip().startswith("<think>") and not prompt.rstrip().endswith("<think>"):
+        if not closed and not thinking and not reasoning.lstrip().startswith("<think>") and not prompt.rstrip().endswith("<think>"):
             reasoning, closed, answer = "", "", text
         answer = answer.strip()
         if thinking and not closed and reasoning:

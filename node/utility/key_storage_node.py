@@ -181,8 +181,8 @@ class KeyStorageNode:
                 ),
             },
             "optional": {
-                # 正式下拉：列出已保存的预设名称，选择后由前端回填「名称」
-                "选择密钥": (vault_names() or [""], {"default": ""}),
+                # 正式下拉：始终保留空选项，避免默认值为 "" 时触发 Value not in list
+                "选择密钥": (["", *vault_names()], {"default": ""}),
             },
         }
 
@@ -192,6 +192,14 @@ class KeyStorageNode:
     OUTPUT_NODE = False
     OUTPUT_IS_LIST = (False, False)
     SEARCH_ALIASES = ["key storage", "密钥", "vault", "凭据", "密钥存储"]
+
+    @classmethod
+    def IS_CHANGED(cls, **kwargs):
+        """密钥库内容变化时使缓存失效（仅返回摘要，不暴露明文）。"""
+        name = str(kwargs.get("名称") or kwargs.get("选择密钥") or "").strip()
+        entry = load_vault().get(name) if name else None
+        payload = json.dumps({"name": name, "entry": entry}, ensure_ascii=False, sort_keys=True)
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     def load(self, **kwargs):
         name = str(kwargs.get("名称") or kwargs.get("选择密钥") or "").strip()

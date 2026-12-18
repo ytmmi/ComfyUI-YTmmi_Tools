@@ -107,9 +107,10 @@ app.registerExtension({
       const r = originalOnNodeCreated?.apply(this, arguments);
       makeReadOnly(this.widgets?.find((w) => w.name === DISPLAY_WIDGET_NAME));
       // 节点创建/加载后多次刷新，兼容不同前端版本的输入填充时机
+      // 先移除可能被前端自动转成的「文本」端口，再同步动态输入端口，避免计数与序号偏移
       const sync = () => {
-        syncInputs(this);
         removeTextPort(this);
+        syncInputs(this);
       };
       sync();
       setTimeout(sync, 0);
@@ -118,14 +119,19 @@ app.registerExtension({
       return r;
     };
 
-    // 加载工作流（configure）后端口会按保存内容恢复，需再次删除「文本」端口；
+    // 加载工作流（configure）后端口会按保存内容恢复，需再次删除「文本」端口并同步输入端口；
     // 同时从工作流数据恢复上次的展示文本。
     const originalOnConfigure = nodeType.prototype.onConfigure;
     nodeType.prototype.onConfigure = function () {
       const info = arguments[0];
       const r = originalOnConfigure?.apply(this, arguments);
       removeTextPort(this);
+      syncInputs(this);
       restoreFromWorkflowData(this, info);
+      setTimeout(() => {
+        removeTextPort(this);
+        syncInputs(this);
+      }, 0);
       return r;
     };
 

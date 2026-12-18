@@ -155,32 +155,45 @@ class VideoConcatInput(VideoInput):
                     f"视频拼接：所有视频帧尺寸必须一致，{video.get_dimensions()} 与 {ref_hw} 不一致"
                 )
 
-        extra_kwargs = {}
-        if format == VideoContainer.MP4:
-            extra_kwargs["format"] = format.value
-        elif isinstance(path, io.BytesIO):
-            # BytesIO 无扩展名，av 无法推断格式
-            extra_kwargs["format"] = "mp4"
-
         frame_rate = self.get_frame_rate()
         frame_rate = VideoConcatInput._normalize_fraction(frame_rate)
         width, height = ref_hw
 
-        # 音频：逐段收集（内存占用远小于视频帧）
-        audio_parts = []
+        # 音频：逐段收集（内存占用远小于视频帧）；
+        # 若混有静音片段则按该段视频时长补静音以保持音画同步；采样率不一致时整体丢弃音频
+        audio_entries = []  # [(audio_or_None, frame_count), ...]
         audio_sample_rate = None
+        rate_mismatch = False
         for video in self._inputs:
             components = video.get_components()
-            if components.audio is not None:
+            frame_count = len(components.images)
+            audio = components.audio
+            if audio is not None:
+                sr = int(audio["sample_rate"])
                 if audio_sample_rate is None:
-                    audio_sample_rate = int(components.audio["sample_rate"])
-                if audio_sample_rate == int(components.audio["sample_rate"]):
-                    audio_parts.append(components.audio)
-                else:
-                    # 采样率不一致：丢弃后续音频，避免错误混音
-                    audio_parts = []
-                    audio_sample_rate = None
+                    audio_sample_rate = sr
+                elif audio_sample_rate != sr:
+                    rate_mismatch = True
+                    components = None
+                    break
+            audio_entries.append((audio, frame_count))
             components = None  # 尽快释放
+
+        audio_parts = []
+        if not rate_mismatch and audio_sample_rate is not None:
+            max_channels = max(
+                a["waveform"].shape[1] if a["waveform"].ndim >= 2 else 1
+                for a, _ in audio_entries
+                if a is not None
+            )
+            fps_float = max(float(frame_rate), 1e-6)
+            for audio, frame_count in audio_entries:
+                if audio is not None:
+                    audio_parts.append(audio)
+                else:
+                    silence_samples = max(1, int(round(frame_count / fps_float * audio_sample_rate)))
+                    silence = torch.zeros((1, max_channels, silence_samples), dtype=torch.float32)
+                    audio_parts.append({"waveform": silence, "sample_rate": audio_sample_rate})
 
         # 视频编码到临时文件（不含音频），音频随后用 ffmpeg 合并：
         # av 库对 mp4+aac 的 time_base 支持不完整（mux 抛 "Cannot rebase to
@@ -255,6 +268,10 @@ class VideoConcatInput(VideoInput):
                 ffmpeg, "-y",
                 "-i", video_tmp,
                 "-i", wav_tmp,
+                "-map", "0:v:0",
+                "-map", "1:a:0",
+                "-map_metadata", "0",
+                "-movflags", "use_metadata_tags",
                 "-c:v", "copy",
                 "-c:a", "aac",
                 "-shortest",
@@ -275,13 +292,42 @@ class VideoConcatInput(VideoInput):
             return video_tmp
 
     @staticmethod
+    def _concat_waveforms(audio_parts):
+        """对齐设备与声道数后沿时间维拼接音频波形 [B, C, T]。"""
+        normalized = []
+        max_channels = 1
+        for part in audio_parts:
+            w = part["waveform"].float().cpu()
+            if w.ndim == 2:
+                w = w.unsqueeze(0)
+            elif w.ndim == 1:
+                w = w.unsqueeze(0).unsqueeze(0)
+            if w.shape[0] > 1:
+                w = w[:1]
+            max_channels = max(max_channels, w.shape[1])
+            normalized.append(w)
+        aligned = []
+        for w in normalized:
+            ch = w.shape[1]
+            if ch == max_channels:
+                aligned.append(w)
+            elif ch == 1:
+                aligned.append(w.repeat(1, max_channels, 1))
+            elif ch > max_channels:
+                aligned.append(w[:, :max_channels, :])
+            else:
+                pad = torch.zeros((w.shape[0], max_channels - ch, w.shape[2]), dtype=w.dtype)
+                aligned.append(torch.cat([w, pad], dim=1))
+        return torch.cat(aligned, dim=2)
+
+    @staticmethod
     def _write_wav(path, audio_parts, sample_rate):
         """将拼接后的音频波形写成 16-bit PCM WAV 文件（标准库 wave）。
 
         V3 音频波形形状为 [B, C, T]（B 通常为 1）；wave 模块要求
         [T, C] 交错排布，因此去掉 batch 维后转置。
         """
-        waveform = torch.cat([part["waveform"] for part in audio_parts], dim=2)
+        waveform = VideoConcatInput._concat_waveforms(audio_parts)
         wav = waveform.float().cpu().contiguous()
         while wav.ndim > 2:
             wav = wav[0]  # [C, T]
@@ -319,7 +365,7 @@ class VideoConcatInput(VideoInput):
         for audio in audios:
             if audio["sample_rate"] != sample_rate:
                 return None
-        waveform = torch.cat([audio["waveform"] for audio in audios], dim=2)
+        waveform = VideoConcatInput._concat_waveforms(audios)
         return {"waveform": waveform, "sample_rate": sample_rate}
 
     @staticmethod

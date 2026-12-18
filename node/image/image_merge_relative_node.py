@@ -136,8 +136,12 @@ class ImageMergeRelativeNode:
         batch1 = _as_image_batch(image1).float()
         batch_mask = None if mask is None else _as_mask_batch(mask).float()
 
-        # 底层决定画布：默认图像0 在下，翻转后图像1 在下
+        # 底层决定画布：默认图像0 在下，翻转后图像1 在下；统一设备避免跨设备报错
         bottom, top = (batch1, batch0) if flip else (batch0, batch1)
+        if top.device != bottom.device:
+            top = top.to(bottom.device)
+        if batch_mask is not None and batch_mask.device != bottom.device:
+            batch_mask = batch_mask.to(bottom.device)
 
         batch = max(bottom.shape[0], top.shape[0])
         if batch_mask is not None:
@@ -161,8 +165,8 @@ class ImageMergeRelativeNode:
             mask_hw = None
             if batch_mask is not None:
                 mask_index = min(index, batch_mask.shape[0] - 1)
-                # 蒙版跟随上层图层的最终尺寸（含拉伸），逐像素对齐
-                mask_hw = _resize_mask(batch_mask[mask_index], patch_h, patch_w)
+                # 蒙版跟随上层图层的最终尺寸（含拉伸），逐像素对齐并截断到 [0, 1]
+                mask_hw = _resize_mask(batch_mask[mask_index], patch_h, patch_w).clamp(0.0, 1.0)
 
             results.append(_paste(canvas_chw, patch_chw, x, y, mask_hw).permute(1, 2, 0))
 
